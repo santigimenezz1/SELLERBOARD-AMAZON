@@ -36,11 +36,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
                   longer fits in the header (max 1280 px). Uncomment it and its import to show it again. */}
               {/* <ContadorConsumo /> */}
               <LogoutButton />
-              {/* Phones only: a hamburger opens the menu. */}
+              {/* Under 1280 px: a hamburger opens the menu. */}
               <MenuMovil estadoCuenta={estadoCuenta} avisosSuscripciones={avisosSuscripciones} email={user.email ?? null} />
             </div>
           </div>
-          {/* From tablets up: the full menu on its own row under the logo. */}
+          {/* From 1280 px up: the full menu on its own row under the logo, in one line. */}
           <Nav estadoCuenta={estadoCuenta} avisosSuscripciones={avisosSuscripciones} />
         </div>
       </header>

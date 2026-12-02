@@ -62,13 +62,13 @@ function Punto({ href, estadoCuenta }: { href: string; estadoCuenta: Estado }) {
 }
 
 /**
- * The full menu, from tablet width up (phones use <MenuMovil>), on its own row under the logo: with every section it
- * no longer fits next to the logo and «Cerrar sesión» even at the widest page (about 1,050 px of links).
+ * The full menu, on its own row under the logo, in a single line with no scroll bar: only from 1280 px up, where
+ * every section fits (narrower screens use the <MenuMovil> button).
  */
 export function Nav({ estadoCuenta, avisosSuscripciones }: { estadoCuenta: Estado; avisosSuscripciones: number }) {
   const ruta = usePathname();
   return (
-    <nav className="-mx-2 hidden items-center gap-0.5 overflow-x-auto pb-2 md:flex">
+    <nav className="-mx-2 hidden flex-nowrap items-center justify-between gap-0.5 pb-2 xl:flex">
       {ENLACES.map((e) => {
         const activo = esActivo(e.href, ruta);
         return (
@@ -76,7 +76,7 @@ export function Nav({ estadoCuenta, avisosSuscripciones }: { estadoCuenta: Estad
             key={e.href}
             href={e.href}
             aria-current={activo ? "page" : undefined}
-            className={`relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-[13px] transition-colors xl:px-2.5 xl:text-sm ${activo ? "bg-white/[0.07] text-ink-100" : "text-ink-400 hover:bg-white/[0.04] hover:text-ink-100"}`}
+            className={`relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] transition-colors ${activo ? "bg-white/[0.07] text-ink-100" : "text-ink-400 hover:bg-white/[0.04] hover:text-ink-100"}`}
           >
             <Punto href={e.href} estadoCuenta={estadoCuenta} />
             <PuntoSuscripciones href={e.href} avisos={avisosSuscripciones} />
@@ -89,7 +89,7 @@ export function Nav({ estadoCuenta, avisosSuscripciones }: { estadoCuenta: Estad
   );
 }
 
-/** Hamburger button and the menu it opens under the header, on phones only (under 768 px). */
+/** Hamburger button and the menu it opens under the header, under 1280 px (where the full menu doesn't fit in one line). */
 export function MenuMovil({ estadoCuenta, avisosSuscripciones, email }: { estadoCuenta: Estado; avisosSuscripciones: number; email: string | null }) {
   const ruta = usePathname();
   const [abierto, setAbierto] = useState(false);
@@ -108,7 +108,7 @@ export function MenuMovil({ estadoCuenta, avisosSuscripciones, email }: { estado
   }, [abierto]);
 
   return (
-    <div className="md:hidden">
+    <div className="xl:hidden">
       <button
         onClick={() => {
           setAbierto(!abierto);
