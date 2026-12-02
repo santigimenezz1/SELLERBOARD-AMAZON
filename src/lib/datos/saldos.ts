@@ -14,7 +14,14 @@ import { contarEscrituras, contarLecturas } from "./consumo";
  */
 
 /** `disponible`: «Fondos disponibles» (what can be paid out now); missing in docs written before it existed. */
-export type SaldoMercado = { moneda: string; abierto: number; retenido: number; disponible?: number };
+export type SaldoMercado = {
+  moneda: string;
+  abierto: number;
+  retenido: number;
+  disponible?: number;
+  /** Start of the open settlement period (ISO), so the 5-minute sync can recount «disponible» alone. */
+  inicio?: string;
+};
 type Doc = { mercados: Record<string, SaldoMercado>; actualizadoEn: string | null };
 
 const g = globalThis as unknown as { __saldos?: Doc };
@@ -49,6 +56,7 @@ export async function actualizarSaldos(conVentas: string[]): Promise<void> {
 
   // What can be paid out now: released since the open period started (a failure leaves it out: shown as the open balance).
   for (const [id, inicio] of Object.entries(inicios)) {
+    mercados[id].inicio = inicio.toISOString();
     const r = await importeLiberado(id, inicio).catch(() => null);
     if (r) mercados[id].disponible = r2(r.importe);
   }
@@ -67,6 +75,26 @@ export async function actualizarSaldos(conVentas: string[]): Promise<void> {
   await ref().set(nuevo);
   contarEscrituras(1);
   g.__saldos = nuevo;
+}
+
+/**
+ * Light refresh for the 5-minute sync: only «Para retirar», from the open periods the hourly stage found (one or two
+ * calls per marketplace). Writes only when an amount changed. Returns writes done.
+ */
+export async function actualizarDisponibles(): Promise<number> {
+  const doc = await obtenerSaldos();
+  const mercados = structuredClone(doc.mercados);
+  for (const [id, m] of Object.entries(mercados)) {
+    if (!m.inicio) continue;
+    const r = await importeLiberado(id, new Date(m.inicio)).catch(() => null);
+    if (r) m.disponible = r2(r.importe);
+  }
+  if (JSON.stringify(doc.mercados) === JSON.stringify(mercados)) return 0;
+  const nuevo = { mercados, actualizadoEn: new Date().toISOString() };
+  await ref().set(nuevo);
+  contarEscrituras(1);
+  g.__saldos = nuevo;
+  return 1;
 }
 
 /**

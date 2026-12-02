@@ -22,7 +22,7 @@ import { lanzarSeguimientoH10 } from "@/lib/datos/estudiosH10";
 import { sincronizarGmail } from "@/lib/gmail";
 import { actualizarAlmacenajePendiente, actualizarGastos } from "@/lib/datos/gastos";
 import { actualizarIngresos, guardarCompensaciones } from "@/lib/datos/ingresos";
-import { actualizarSaldos } from "@/lib/datos/saldos";
+import { actualizarDisponibles, actualizarSaldos } from "@/lib/datos/saldos";
 import { lanzarCargaPalabras, mercadosPendientes } from "@/lib/datos/palabrasClave";
 import { actualizarPanEuropeo } from "@/lib/datos/panEuropeo";
 import { actualizarCapacidad } from "@/lib/datos/capacidad";
@@ -447,6 +447,13 @@ export async function sincronizar(modo: "completa" | "auto" = "completa"): Promi
         await sincronizarGmail();
       } catch (e) {
         errores.push(`Gmail (notificaciones): ${mensaje(e)}`);
+      }
+    } else {
+      // «Saldo a retirar» also in the 5-minute sync (the full balance stays hourly, in 10d).
+      try {
+        escrituras += await actualizarDisponibles();
+      } catch (e) {
+        errores.push(`Saldo a retirar: ${mensaje(e)}`);
       }
     }
 

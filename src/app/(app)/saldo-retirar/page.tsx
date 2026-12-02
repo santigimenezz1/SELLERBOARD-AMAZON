@@ -6,7 +6,7 @@ import { AvisoDemo } from "@/components/AvisoDemo";
 
 /**
  * What Amazon can pay out now in each marketplace (Seller Central's «Fondos disponibles», next to «Solicitar pago»):
- * sales released in the open settlement period, minus refunds and Amazon's fees. Refreshed by the hourly sync.
+ * sales released in the open settlement period, minus refunds and Amazon's fees. Refreshed by every sync (5 min).
  */
 export default async function SaldoRetirarPage() {
   // A guest sees it empty: nothing of the owner's is loaded.
@@ -23,7 +23,7 @@ export default async function SaldoRetirarPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Saldo a retirar</h1>
         <p className="mt-1 text-sm text-ink-400">
           Lo que Amazon ya puede pagarte en cada país («Fondos disponibles» junto a «Solicitar pago»): ventas liberadas, menos reembolsos y gastos de Amazon.
-          {actualizadoEn && ` Actualizado: ${formatFechaHora(new Date(actualizadoEn))} (cada hora).`}
+          {actualizadoEn && ` Actualizado: ${formatFechaHora(new Date(actualizadoEn))} (cada 5 minutos).`}
         </p>
       </div>
       {demo && <AvisoDemo />}
