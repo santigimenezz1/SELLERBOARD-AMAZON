@@ -9,7 +9,6 @@ const ENLACES = [
   { href: "/productos", texto: "Productos" },
   { href: "/stock", texto: "Stock" },
   { href: "/gastos", texto: "Gastos" },
-  { href: "/saldo-retirar", texto: "Saldo a retirar" },
   { href: "/tendencias", texto: "Tendencias" },
   { href: "/vine", texto: "Vine" },
   // Hidden for now (the page, its data and the weekly load stay as they are): uncomment to show it again.
@@ -22,6 +21,8 @@ const ENLACES = [
   // Hidden for now, see CON_SUSCRIPCIONES: uncomment to show it again.
   // { href: "/suscripciones", texto: "Suscripciones" },
   { href: "/variantes", texto: "Variantes" },
+  { href: "/saldo-retirar", texto: "Saldo a retirar" },
+  { href: "/importaciones", texto: "Importaciones" },
   { href: "/cuenta", texto: "Estado de la cuenta" },
 ] as const;
 
