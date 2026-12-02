@@ -11,8 +11,17 @@ import { CABECERAS_PROVEEDOR as CABECERAS, COLOR_INSPECCION } from "./colores";
 const nuevoId = () => Math.random().toString(36).slice(2, 10);
 const redondear = (v: number) => Math.round(v * 100) / 100;
 const subtotal = (p: Proveedor) => redondear(p.piezas.reduce((s, x) => s + (Number.isFinite(x.coste) ? x.coste : 0), 0));
-/** "4,20" or "4.20" → 4.2 (NaN if not a number). */
-const aNumero = (t: string) => (t.trim() === "" ? NaN : Number(t.replace(",", ".")));
+/** "4,20" or "4.20" → 4.2; thousands with dots also work: "1.200,50" → 1200.5 and "1.200" → 1200 (NaN if not a number). */
+function aNumero(t: string): number {
+  const v = t.trim().replace(/\s|€/g, "");
+  if (v === "") return NaN;
+  if (v.includes(",")) return Number(v.replace(/\./g, "").replace(",", "."));
+  // "0.125" stays a decimal; "1.200" reads as twelve hundred.
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(v)) return Number(v.replace(/\./g, ""));
+  return Number(v);
+}
+/** Per-unit text with up to 4 decimals ("0,6", "0,0012"). */
+const aTextoUnidad = (n: number) => (Number.isFinite(n) ? String(Math.round(n * 10000) / 10000).replace(".", ",") : "");
 const aTexto = (n: number) => (Number.isFinite(n) ? (Number(n.toFixed(2)) === n ? n.toFixed(2) : String(n)).replace(".", ",") : "");
 const porUnidad = (l: Lote) => (l.unidades > 0 && Number.isFinite(l.costeTotal) ? l.costeTotal / l.unidades : 0);
 /** Small per-unit costs (e.g. 0,06 €) keep a third decimal so they don't read as 0,10 or 0,00. */
@@ -65,6 +74,32 @@ export function CosteProducto({ inicial, precioVenta, precioOriginal, selector }
     lotes.some((l) => !Number.isFinite(l.costeTotal) || l.costeTotal < 0 || !Number.isFinite(l.unidades) || l.unidades < 0);
   const cambiado = JSON.stringify(proveedores) !== JSON.stringify(guardados) || JSON.stringify(lotes) !== JSON.stringify(lotesGuardados);
   const editarLote = (id: TipoLote, cambio: Partial<Lote>) => setLotes((ls) => ls.map((l) => (l.id === id ? { ...l, ...cambio } : l)));
+  // Which batch field was typed last: the total (default) or the per-unit cost, which then follows the units.
+  const [porUnidadFijo, setPorUnidadFijo] = useState<Partial<Record<TipoLote, boolean>>>({});
+  const totalDe = (pu: number, unidades: number) => (Number.isFinite(pu) && Number.isFinite(unidades) ? Math.round(pu * unidades * 100) / 100 : NaN);
+  function cambiarUnidades(l: Lote, texto: string) {
+    const unidades = texto.trim() === "" ? NaN : Math.round(Number(texto.replace(/\./g, "")));
+    if (porUnidadFijo[l.id]) {
+      const costeTotal = totalDe(aNumero(textos[`loteu-${l.id}`] ?? ""), unidades);
+      setTextos((t) => ({ ...t, [`lote-${l.id}`]: aTexto(costeTotal) }));
+      editarLote(l.id, { unidades, costeTotal });
+    } else {
+      setTextos((t) => ({ ...t, [`loteu-${l.id}`]: unidades > 0 && Number.isFinite(l.costeTotal) ? aTextoUnidad(l.costeTotal / unidades) : "" }));
+      editarLote(l.id, { unidades });
+    }
+  }
+  function cambiarTotal(l: Lote, texto: string) {
+    const costeTotal = aNumero(texto);
+    setPorUnidadFijo((p) => ({ ...p, [l.id]: false }));
+    setTextos((t) => ({ ...t, [`lote-${l.id}`]: texto, [`loteu-${l.id}`]: l.unidades > 0 ? aTextoUnidad(costeTotal / l.unidades) : "" }));
+    editarLote(l.id, { costeTotal });
+  }
+  function cambiarPorUnidad(l: Lote, texto: string) {
+    const costeTotal = totalDe(aNumero(texto), l.unidades);
+    setPorUnidadFijo((p) => ({ ...p, [l.id]: true }));
+    setTextos((t) => ({ ...t, [`loteu-${l.id}`]: texto, [`lote-${l.id}`]: aTexto(costeTotal) }));
+    editarLote(l.id, { costeTotal });
+  }
 
   function empezar() {
     setProveedores(guardados);
@@ -72,7 +107,9 @@ export function CosteProducto({ inicial, precioVenta, precioOriginal, selector }
     setTextos({
       ...Object.fromEntries(guardados.flatMap((p) => p.piezas.map((x) => [x.id, aTexto(x.coste)]))),
       ...Object.fromEntries(lotesGuardados.map((l) => [`lote-${l.id}`, aTexto(l.costeTotal)])),
+      ...Object.fromEntries(lotesGuardados.map((l) => [`loteu-${l.id}`, l.unidades > 0 ? aTextoUnidad(porUnidad(l)) : ""])),
     });
+    setPorUnidadFijo({});
     setEstado({ tipo: "idle" });
     setEditando(true);
   }
@@ -255,7 +292,7 @@ export function CosteProducto({ inicial, precioVenta, precioOriginal, selector }
                         <input
                           inputMode="numeric"
                           value={Number.isFinite(l.unidades) ? String(l.unidades) : ""}
-                          onChange={(e) => editarLote(l.id, { unidades: e.target.value.trim() === "" ? NaN : Math.round(Number(e.target.value.replace(/\./g, ""))) })}
+                          onChange={(e) => cambiarUnidades(l, e.target.value)}
                           aria-invalid={!Number.isFinite(l.unidades)}
                           className={`${campo} tabular mt-0.5 text-right aria-[invalid=true]:border-danger/60`}
                         />
@@ -266,10 +303,7 @@ export function CosteProducto({ inicial, precioVenta, precioOriginal, selector }
                           <input
                             inputMode="decimal"
                             value={textos[`lote-${l.id}`] ?? aTexto(l.costeTotal)}
-                            onChange={(e) => {
-                              setTextos((t) => ({ ...t, [`lote-${l.id}`]: e.target.value }));
-                              editarLote(l.id, { costeTotal: aNumero(e.target.value) });
-                            }}
+                            onChange={(e) => cambiarTotal(l, e.target.value)}
                             aria-invalid={!Number.isFinite(l.costeTotal)}
                             className={`${campo} tabular pr-5 text-right aria-[invalid=true]:border-danger/60`}
                           />
@@ -277,6 +311,29 @@ export function CosteProducto({ inicial, precioVenta, precioOriginal, selector }
                         </div>
                       </label>
                     </div>
+                    <label className="block">
+                      <span className="text-[11px] text-ink-400">o coste por unidad</span>
+                      <div className="relative mt-0.5">
+                        <input
+                          inputMode="decimal"
+                          value={textos[`loteu-${l.id}`] ?? ""}
+                          onChange={(e) => cambiarPorUnidad(l, e.target.value)}
+                          disabled={!(l.unidades > 0)}
+                          placeholder={l.unidades > 0 ? "0,00" : "Pon antes las unidades"}
+                          className={`${campo} tabular pr-9 text-right disabled:opacity-50`}
+                        />
+                        <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-xs text-ink-400">€/ud</span>
+                      </div>
+                    </label>
+                    <p className="text-[11px] leading-snug text-ink-400">
+                      Rellena el total o el coste por unidad: el otro se calcula solo.
+                      {l.unidades > 0 && Number.isFinite(l.costeTotal) && (
+                        <>
+                          {" "}
+                          = <span className="tabular text-ink-100">{eurosUnidad(porUnidad(l))}/ud</span>
+                        </>
+                      )}
+                    </p>
                   </div>
                 ) : (
                   <dl className="mt-3 space-y-1.5 border-t border-white/[0.06] pt-3 text-sm">
