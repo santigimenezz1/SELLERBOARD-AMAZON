@@ -73,7 +73,7 @@ export async function actualizarSaldos(conVentas: string[]): Promise<void> {
  * `disponible`: what can be paid out now («Fondos disponibles» next to «Solicitar pago»): the open period's balance
  * (never below 0). Amazon may hold part of it as a reserve, which the API doesn't tell until the period closes.
  */
-export type SaldoPais = { marketplaceId: string; codigoPais: string; pais: string; importe: number; moneda: string; eur: number; disponible: number; disponibleEur: number };
+export type SaldoPais = { marketplaceId: string; codigoPais: string; pais: string; importe: number; moneda: string; eur: number; disponible: number; disponibleEur: number; retenido: number; retenidoEur: number };
 
 const disponibleDe = (m: SaldoMercado) => Math.max(0, r2(m.disponible ?? m.abierto));
 
@@ -86,7 +86,7 @@ export async function saldosPorMercado(): Promise<SaldoPais[]> {
     const disponible = disponibleDe(m);
     const cambio = await eurPorUnidad(m.moneda, new Date());
     const conocido = marketplaceConocido(id);
-    lista.push({ marketplaceId: id, codigoPais: conocido?.codigoPais ?? "", pais: conocido?.pais ?? id, importe, moneda: m.moneda, eur: r2(importe * cambio), disponible, disponibleEur: r2(disponible * cambio) });
+    lista.push({ marketplaceId: id, codigoPais: conocido?.codigoPais ?? "", pais: conocido?.pais ?? id, importe, moneda: m.moneda, eur: r2(importe * cambio), disponible, disponibleEur: r2(disponible * cambio), retenido: r2(m.retenido), retenidoEur: r2(m.retenido * cambio) });
   }
   return lista.sort((a, b) => b.eur - a.eur);
 }

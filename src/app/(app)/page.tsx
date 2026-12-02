@@ -3,7 +3,7 @@ import { datosVentas } from "@/lib/datos/almacen";
 import { consumoDeHoy } from "@/lib/datos/consumo";
 import { construirPanel, resolverPanel } from "@/lib/datos/tablero";
 import { formatFechaHora, formatMoneda } from "@/lib/format";
-import { disponibleTotal, saldosPorMercado, saldoTotal } from "@/lib/datos/saldos";
+import { saldosPorMercado, saldoTotal } from "@/lib/datos/saldos";
 import { Bandera } from "@/components/Bandera";
 import { isAmazonConfigured } from "@/lib/amazon/cliente";
 import { BotonSync } from "@/components/panel/BotonSync";
@@ -47,8 +47,6 @@ export default async function PanelPage({ searchParams }: PageProps<"/">) {
   const saldo = demo ? null : await saldoTotal(panel.estado.pais);
   // With every market: each one's balance next to the total, in euros (they add up to it).
   const saldosPais = demo || panel.estado.pais ? [] : (await saldosPorMercado()).filter((p) => p.importe !== 0);
-  // What Amazon can already pay out («Solicitar pago»), same scope as the balance.
-  const disponible = demo ? null : await disponibleTotal(panel.estado.pais);
   // Payments about to be charged, shown on top (from memory after the first load).
   const suscripciones = !demo && CON_SUSCRIPCIONES ? await listarSuscripciones().catch(() => []) : [];
 
@@ -73,7 +71,6 @@ export default async function PanelPage({ searchParams }: PageProps<"/">) {
           enCurso={enCurso}
           saldo={
             saldo && (
-              <>
               <span className="flex items-baseline gap-2 border-l border-white/[0.08] pl-3">
                 <span className="text-xs text-ink-400">Saldo total</span>
                 <span className={`tabular text-xl font-semibold ${saldo.importe < 0 ? "text-danger" : "text-success"}`}>{formatMoneda(saldo.importe, saldo.moneda)}</span>
@@ -92,32 +89,6 @@ export default async function PanelPage({ searchParams }: PageProps<"/">) {
                   </span>
                 )}
               </span>
-              {disponible && (
-                <span
-                  className="flex items-baseline gap-2 border-l border-white/[0.08] pl-3"
-                  title="Lo que Amazon ya puede pagarte («Fondos disponibles» junto a «Solicitar pago»): el saldo de pedidos ordinarios del periodo abierto, sin lo retenido. Se actualiza cada hora."
-                >
-                  <span className="text-xs text-ink-400">Para retirar</span>
-                  <span className="tabular text-xl font-semibold text-accent-400">{formatMoneda(disponible.importe, disponible.moneda)}</span>
-                  {saldosPais.length > 1 && (
-                    <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-l border-white/[0.08] pl-3">
-                      {saldosPais
-                        .filter((p) => p.disponible > 0)
-                        .map((p) => (
-                          <span
-                            key={p.marketplaceId}
-                            className="tabular inline-flex items-center gap-1.5 text-sm"
-                            title={`${p.pais}: ${formatMoneda(p.disponible, p.moneda)}${p.moneda !== "EUR" ? ` (${formatMoneda(p.disponibleEur, "EUR")} al cambio de hoy)` : ""}`}
-                          >
-                            {p.codigoPais && <Bandera codigo={p.codigoPais} />}
-                            <span className="text-ink-100">{formatMoneda(p.moneda === "EUR" ? p.disponible : p.disponibleEur, "EUR")}</span>
-                          </span>
-                        ))}
-                    </span>
-                  )}
-                </span>
-              )}
-              </>
             )
           }
         />

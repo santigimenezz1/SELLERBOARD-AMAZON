@@ -9,6 +9,7 @@ const ENLACES = [
   { href: "/productos", texto: "Productos" },
   { href: "/stock", texto: "Stock" },
   { href: "/gastos", texto: "Gastos" },
+  { href: "/saldo-retirar", texto: "Saldo a retirar" },
   { href: "/tendencias", texto: "Tendencias" },
   { href: "/vine", texto: "Vine" },
   // Hidden for now (the page, its data and the weekly load stay as they are): uncomment to show it again.
