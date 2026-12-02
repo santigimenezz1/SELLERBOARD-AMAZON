@@ -59,7 +59,13 @@ export async function actualizarSaldos(conVentas: string[]): Promise<void> {
   g.__saldos = nuevo;
 }
 
-export type SaldoPais = { marketplaceId: string; codigoPais: string; pais: string; importe: number; moneda: string; eur: number };
+/**
+ * `disponible`: what can be paid out now («Fondos disponibles» next to «Solicitar pago»): the open period's balance
+ * (never below 0). Amazon may hold part of it as a reserve, which the API doesn't tell until the period closes.
+ */
+export type SaldoPais = { marketplaceId: string; codigoPais: string; pais: string; importe: number; moneda: string; eur: number; disponible: number; disponibleEur: number };
+
+const disponibleDe = (m: SaldoMercado) => Math.max(0, r2(m.abierto));
 
 /** Each marketplace's balance, in its currency and in euros (rounded to the cent), the biggest first. */
 export async function saldosPorMercado(): Promise<SaldoPais[]> {
@@ -67,10 +73,23 @@ export async function saldosPorMercado(): Promise<SaldoPais[]> {
   const lista: SaldoPais[] = [];
   for (const [id, m] of Object.entries(mercados)) {
     const importe = r2(m.abierto + m.retenido);
+    const disponible = disponibleDe(m);
+    const cambio = await eurPorUnidad(m.moneda, new Date());
     const conocido = marketplaceConocido(id);
-    lista.push({ marketplaceId: id, codigoPais: conocido?.codigoPais ?? "", pais: conocido?.pais ?? id, importe, moneda: m.moneda, eur: r2(importe * (await eurPorUnidad(m.moneda, new Date()))) });
+    lista.push({ marketplaceId: id, codigoPais: conocido?.codigoPais ?? "", pais: conocido?.pais ?? id, importe, moneda: m.moneda, eur: r2(importe * cambio), disponible, disponibleEur: r2(disponible * cambio) });
   }
   return lista.sort((a, b) => b.eur - a.eur);
+}
+
+/** What can be paid out now: one marketplace in its currency, or all of them in euros (sum of each one's rounded euros). */
+export async function disponibleTotal(marketplaceId: string | null): Promise<{ importe: number; moneda: string } | null> {
+  const { mercados } = await obtenerSaldos();
+  if (marketplaceId) {
+    const m = mercados[marketplaceId];
+    return { importe: m ? disponibleDe(m) : 0, moneda: m?.moneda ?? marketplaceConocido(marketplaceId)?.moneda ?? "EUR" };
+  }
+  if (Object.keys(mercados).length === 0) return null;
+  return { importe: r2((await saldosPorMercado()).reduce((t, p) => t + p.disponibleEur, 0)), moneda: "EUR" };
 }
 
 /**
