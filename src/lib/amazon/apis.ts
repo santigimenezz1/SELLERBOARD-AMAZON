@@ -244,6 +244,30 @@ export async function importeRetenido(marketplaceId: string, desde: Date): Promi
   return { importe, moneda };
 }
 
+/**
+ * Money of a marketplace Amazon can pay out now (Seller Central's «Fondos disponibles»): every RELEASED transaction
+ * posted since the open settlement period started, except the payout itself (Transfer). Checked to the cent against
+ * Seller Central (France, 2026-12-02). Finances 2024-06-19.
+ */
+export async function importeLiberado(marketplaceId: string, desde: Date): Promise<{ importe: number; moneda: string | null }> {
+  let importe = 0;
+  let moneda: string | null = null;
+  let nextToken: string | undefined;
+  do {
+    const r = await spGet<{ payload?: { transactions?: { transactionType?: string; totalAmount?: { currencyAmount?: number; currencyCode?: string } }[]; nextToken?: string } }>(
+      "/finances/2024-06-19/transactions",
+      { postedAfter: desde.toISOString(), marketplaceId, transactionStatus: "RELEASED", nextToken },
+    );
+    for (const t of r.payload?.transactions ?? []) {
+      if (t.transactionType === "Transfer") continue;
+      importe += Number(t.totalAmount?.currencyAmount) || 0;
+      moneda ??= t.totalAmount?.currencyCode ?? null;
+    }
+    nextToken = r.payload?.nextToken || undefined;
+  } while (nextToken);
+  return { importe, moneda };
+}
+
 // ---------- Catalog Items 2022-04-01 ----------
 
 type ItemCatalogo = {

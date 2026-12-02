@@ -1,7 +1,7 @@
 import "server-only";
 
 import { adminDb } from "@/lib/firebase/admin";
-import { gruposFinancieros, importeRetenido, mercadosDeGrupo } from "@/lib/amazon/apis";
+import { gruposFinancieros, importeLiberado, importeRetenido, mercadosDeGrupo } from "@/lib/amazon/apis";
 import { eurPorUnidad } from "@/lib/amazon/tiposCambio";
 import { marketplaceConocido, marketplacePorNombre } from "./marketplacesConocidos";
 import { contarEscrituras, contarLecturas } from "./consumo";
@@ -13,7 +13,8 @@ import { contarEscrituras, contarLecturas } from "./consumo";
  * One doc, `config/saldos`, kept in memory; the complete sync refreshes it.
  */
 
-export type SaldoMercado = { moneda: string; abierto: number; retenido: number };
+/** `disponible`: «Fondos disponibles» (what can be paid out now); missing in docs written before it existed. */
+export type SaldoMercado = { moneda: string; abierto: number; retenido: number; disponible?: number };
 type Doc = { mercados: Record<string, SaldoMercado>; actualizadoEn: string | null };
 
 const g = globalThis as unknown as { __saldos?: Doc };
@@ -34,6 +35,7 @@ export async function actualizarSaldos(conVentas: string[]): Promise<void> {
   const hace = (dias: number) => new Date(Date.now() - dias * 24 * 3600_000);
 
   // Open settlement periods: each belongs to one marketplace, told by its events.
+  const inicios: Record<string, Date> = {};
   for (const gr of await gruposFinancieros(hace(90))) {
     const total = Number(gr.OriginalTotal?.CurrencyAmount) || 0;
     if (gr.ProcessingStatus !== "Open" || !gr.FinancialEventGroupId || !total) continue;
@@ -41,6 +43,14 @@ export async function actualizarSaldos(conVentas: string[]): Promise<void> {
     if (!id) continue;
     const m = (mercados[id] ??= { moneda: gr.OriginalTotal?.CurrencyCode ?? "EUR", abierto: 0, retenido: 0 });
     m.abierto = r2(m.abierto + total);
+    const inicio = gr.FinancialEventGroupStart ? new Date(gr.FinancialEventGroupStart) : null;
+    if (inicio && (!inicios[id] || inicio < inicios[id])) inicios[id] = inicio;
+  }
+
+  // What can be paid out now: released since the open period started (a failure leaves it out: shown as the open balance).
+  for (const [id, inicio] of Object.entries(inicios)) {
+    const r = await importeLiberado(id, inicio).catch(() => null);
+    if (r) mercados[id].disponible = r2(r.importe);
   }
 
   // Money held back, per marketplace.
@@ -65,7 +75,7 @@ export async function actualizarSaldos(conVentas: string[]): Promise<void> {
  */
 export type SaldoPais = { marketplaceId: string; codigoPais: string; pais: string; importe: number; moneda: string; eur: number; disponible: number; disponibleEur: number };
 
-const disponibleDe = (m: SaldoMercado) => Math.max(0, r2(m.abierto));
+const disponibleDe = (m: SaldoMercado) => Math.max(0, r2(m.disponible ?? m.abierto));
 
 /** Each marketplace's balance, in its currency and in euros (rounded to the cent), the biggest first. */
 export async function saldosPorMercado(): Promise<SaldoPais[]> {
