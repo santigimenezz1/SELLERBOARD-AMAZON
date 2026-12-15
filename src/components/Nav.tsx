@@ -22,6 +22,7 @@ const ENLACES = [
   // { href: "/suscripciones", texto: "Suscripciones" },
   { href: "/variantes", texto: "Variantes" },
   { href: "/saldo-retirar", texto: "Saldo a retirar" },
+  { href: "/pagos", texto: "Pagos" },
   { href: "/importaciones", texto: "Importaciones" },
   { href: "/cuenta", texto: "Estado de la cuenta" },
 ] as const;

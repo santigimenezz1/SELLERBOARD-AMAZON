@@ -153,12 +153,13 @@ export type GrupoFinanciero = {
 };
 
 /** Settlement periods started after `desde`, each with the payout it ended in (amount, status, transfer date). */
-export async function gruposFinancieros(desde: Date): Promise<GrupoFinanciero[]> {
+export async function gruposFinancieros(desde: Date, hasta?: Date): Promise<GrupoFinanciero[]> {
   const res: GrupoFinanciero[] = [];
   let NextToken: string | undefined;
   do {
     const r = await spGet<{ payload?: { FinancialEventGroupList?: GrupoFinanciero[]; NextToken?: string } }>("/finances/v0/financialEventGroups", {
       FinancialEventGroupStartedAfter: desde.toISOString(),
+      FinancialEventGroupStartedBefore: hasta?.toISOString(),
       MaxResultsPerPage: 100,
       NextToken,
     });

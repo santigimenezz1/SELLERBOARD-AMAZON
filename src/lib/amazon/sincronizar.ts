@@ -399,19 +399,20 @@ export async function sincronizar(modo: "completa" | "auto" = "completa"): Promi
         errores.push(`Gastos (almacenaje pendiente): ${mensaje(e)}`);
       }
 
-      // 10c. Payouts to the bank (one light call; the doc is only rewritten when a payout changed)
-      try {
-        await actualizarIngresos();
-      } catch (e) {
-        errores.push(`Ingresos (pagos de Amazon): ${mensaje(e)}`);
-      }
-
-      // 10d. «Saldo total» per marketplace, as Seller Central shows it (open period + money held back)
+      // 10c. «Saldo total» per marketplace, as Seller Central shows it (open period + money held back)
       try {
         const hace60 = Date.now() - 60 * 24 * 3600_000;
         await actualizarSaldos([...new Set([...pedidosEnAlmacen().values()].filter((p) => p.fecha.getTime() > hace60).map((p) => p.marketplaceId))]);
       } catch (e) {
         errores.push(`Saldo de Amazon: ${mensaje(e)}`);
+      }
+
+      // 10d. Payouts to the bank (one light call; the doc is only rewritten when a payout changed). After the balance:
+      // a new payout notes the balance just refreshed as the one left after it.
+      try {
+        await actualizarIngresos();
+      } catch (e) {
+        errores.push(`Ingresos (pagos de Amazon): ${mensaje(e)}`);
       }
 
       // 10e. Pan-European FBA status per SKU (at most twice a day)
