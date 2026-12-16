@@ -9,7 +9,15 @@ import { Spinner } from "@/components/Spinner";
 
 type Props = { stock: Stock | null; imagenes: Record<string, string>; titulos: Record<string, string>; capacidad?: ReactNode };
 
-const CERO: CantidadesStock = { total: 0, vendible: 0, reservado: 0, enCamino: 0, noVendible: 0, investigando: 0 };
+const CERO: CantidadesStock = { total: 0, vendible: 0, reservado: 0, pedidos: 0, enCamino: 0, noVendible: 0, investigando: 0 };
+
+/**
+ * Units that will be on sale soon: reserved ones that are not customer orders (moves between warehouses and
+ * processing) plus shipments still arriving at Amazon. Customer orders are already sold, so they are left out.
+ */
+const proximamente = (c: CantidadesStock) => Math.max(0, c.reservado - (c.pedidos ?? 0)) + c.enCamino;
+/** Stock left to sell: on sale now plus on sale soon. */
+const porVender = (c: CantidadesStock) => c.vendible + proximamente(c);
 
 function sumar(a: ArticuloStock): CantidadesStock {
   return Object.values(a.porRegion).reduce(
@@ -17,6 +25,7 @@ function sumar(a: ArticuloStock): CantidadesStock {
       total: s.total + c.total,
       vendible: s.vendible + c.vendible,
       reservado: s.reservado + c.reservado,
+      pedidos: (s.pedidos ?? 0) + (c.pedidos ?? 0),
       enCamino: s.enCamino + c.enCamino,
       noVendible: s.noVendible + c.noVendible,
       investigando: s.investigando + c.investigando,
@@ -77,18 +86,23 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
   }
 
   const conTotales = stock.articulos.map((a) => ({ a, t: sumar(a) }));
-  const conStock = conTotales.filter(({ t }) => t.total > 0 || t.enCamino > 0);
-  const filas = (verTodos ? conTotales : conStock).sort((x, y) => y.t.vendible - x.t.vendible || x.a.sku.localeCompare(y.a.sku));
+  const conStock = conTotales.filter(({ t }) => porVender(t) > 0);
+  const filas = (verTodos ? conTotales : conStock).sort((x, y) => porVender(y.t) - porVender(x.t) || x.a.sku.localeCompare(y.a.sku));
   const total = conTotales.reduce((s, { t }) => sumar({ sku: "", asin: "", nombre: "", porRegion: { a: s, b: t } }), CERO);
-  const porRegion = stock.regiones.map((r) => ({ r, vendible: stock.articulos.reduce((s, a) => s + (a.porRegion[r.id]?.vendible ?? 0), 0) }));
+  const delRegion = (r: string) => stock.articulos.reduce((s, a) => sumar({ sku: "", asin: "", nombre: "", porRegion: { a: s, b: a.porRegion[r] ?? CERO } }), CERO);
+  const porRegion = stock.regiones.map((r) => ({ r, c: delRegion(r.id) }));
 
   type Tarjeta = { titulo: string; valor: number; grande?: boolean; bandera?: string; nota?: string };
   const tarjetas: Tarjeta[] = [
-    { titulo: "Vendible total", valor: total.vendible, grande: true },
-    ...porRegion.map(({ r, vendible }) => ({ titulo: `Vendible · ${r.nombre}`, valor: vendible, bandera: r.bandera, nota: r.paises.length > 1 ? r.paises.join(" · ") : undefined })),
-    { titulo: "En camino a Amazon", valor: total.enCamino },
-    { titulo: "Reservado", valor: total.reservado, nota: "pedidos, traslados y proceso" },
-    { titulo: "No vendible", valor: total.noVendible + total.investigando, nota: total.investigando ? `incluye ${formatNumero(total.investigando)} en investigación` : undefined },
+    { titulo: "Stock por vender", valor: porVender(total), grande: true, nota: "a la venta + próximamente" },
+    ...porRegion.map(({ r, c }) => ({
+      titulo: `Por vender · ${r.nombre}`,
+      valor: porVender(c),
+      bandera: r.bandera,
+      nota: `${formatNumero(c.vendible)} a la venta + ${formatNumero(proximamente(c))} próximamente`,
+    })),
+    { titulo: "A la venta ahora", valor: total.vendible, nota: "se pueden comprar ya" },
+    { titulo: "Próximamente a la venta", valor: proximamente(total), nota: "traslados entre almacenes y en proceso" },
   ];
 
   return (
@@ -107,12 +121,15 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
           </section>
         ))}
       </div>
+      <p className="-mt-3 text-xs text-ink-400">
+        No incluye los pedidos de clientes ya vendidos ({formatNumero(total.pedidos ?? 0)}) ni las unidades no vendibles ({formatNumero(total.noVendible + total.investigando)}).
+      </p>
 
       {/* Section title outside the card, like the product page sections. */}
       <section>
         <div className="mb-3">
           <h2 className="text-lg font-semibold tracking-tight text-ink-100">Productos en stock</h2>
-          <p className="text-xs text-ink-400">Unidades de cada producto en los almacenes de Amazon, por región.</p>
+          <p className="text-xs text-ink-400">Unidades que quedan por vender de cada producto, por región.</p>
         </div>
         <div className="rounded-2xl border border-white/[0.06] bg-ink-900/70">
           <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
@@ -140,17 +157,14 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
                       </span>
                     </th>
                   ))}
-                  <th scope="col" className="px-3 py-2.5 text-right font-medium text-ink-100">
-                    Vendible total
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    A la venta
                   </th>
                   <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                    Reservado
+                    Próximamente
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                    En camino
-                  </th>
-                  <th scope="col" className="py-2.5 pr-5 pl-3 text-right font-medium">
-                    No vendible
+                  <th scope="col" className="py-2.5 pr-5 pl-3 text-right font-medium text-ink-100">
+                    Por vender
                   </th>
                 </tr>
               </thead>
@@ -159,7 +173,7 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
                   const titulo = titulos[a.sku] || a.nombre;
                   const etiqueta = ETIQUETAS_POR_ASIN[a.asin];
                   return (
-                    <tr key={a.sku} className={t.total === 0 && t.enCamino === 0 ? "opacity-50" : "hover:bg-white/[0.02]"}>
+                    <tr key={a.sku} className={porVender(t) === 0 ? "opacity-50" : "hover:bg-white/[0.02]"}>
                       <td className="py-3 pr-3 pl-5">
                         <div className="flex items-center gap-3">
                           <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">
@@ -187,13 +201,12 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
                       </td>
                       {stock.regiones.map((r) => (
                         <td key={r.id} className="px-3 py-3 text-right text-base text-ink-100">
-                          {formatNumero(a.porRegion[r.id]?.vendible ?? 0)}
+                          {formatNumero(porVender(a.porRegion[r.id] ?? CERO))}
                         </td>
                       ))}
-                      <td className="px-3 py-3 text-right text-lg font-semibold text-ink-100">{formatNumero(t.vendible)}</td>
-                      <td className="px-3 py-3 text-right text-ink-300">{formatNumero(t.reservado)}</td>
-                      <td className="px-3 py-3 text-right text-ink-300">{t.enCamino > 0 ? <span className="font-medium text-accent-400">{formatNumero(t.enCamino)}</span> : "0"}</td>
-                      <td className="py-3 pr-5 pl-3 text-right text-ink-300">{formatNumero(t.noVendible + t.investigando)}</td>
+                      <td className="px-3 py-3 text-right text-ink-300">{formatNumero(t.vendible)}</td>
+                      <td className="px-3 py-3 text-right text-ink-300">{formatNumero(proximamente(t))}</td>
+                      <td className="py-3 pr-5 pl-3 text-right text-lg font-semibold text-ink-100">{formatNumero(porVender(t))}</td>
                     </tr>
                   );
                 })}

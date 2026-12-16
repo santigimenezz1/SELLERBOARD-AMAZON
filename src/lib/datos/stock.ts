@@ -20,6 +20,8 @@ export type CantidadesStock = {
   total: number;
   vendible: number;
   reservado: number;
+  /** Part of «reservado» that is customer orders: already sold, not stock left to sell. */
+  pedidos?: number;
   /** In transit to Amazon: working + shipped + receiving. */
   enCamino: number;
   noVendible: number;
@@ -63,6 +65,7 @@ function cantidades(i: ResumenInventario): CantidadesStock {
     total: i.totalQuantity ?? 0,
     vendible: d.fulfillableQuantity ?? 0,
     reservado: d.reservedQuantity?.totalReservedQuantity ?? 0,
+    pedidos: d.reservedQuantity?.pendingCustomerOrderQuantity ?? 0,
     enCamino: (d.inboundWorkingQuantity ?? 0) + (d.inboundShippedQuantity ?? 0) + (d.inboundReceivingQuantity ?? 0),
     noVendible: d.unfulfillableQuantity?.totalUnfulfillableQuantity ?? 0,
     investigando: d.researchingQuantity?.totalResearchingQuantity ?? 0,

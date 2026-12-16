@@ -348,7 +348,7 @@ export type ResumenInventario = {
     inboundWorkingQuantity?: number;
     inboundShippedQuantity?: number;
     inboundReceivingQuantity?: number;
-    reservedQuantity?: { totalReservedQuantity?: number };
+    reservedQuantity?: { totalReservedQuantity?: number; pendingCustomerOrderQuantity?: number; pendingTransshipmentQuantity?: number; fcProcessingQuantity?: number };
     unfulfillableQuantity?: { totalUnfulfillableQuantity?: number };
     researchingQuantity?: { totalResearchingQuantity?: number };
   };

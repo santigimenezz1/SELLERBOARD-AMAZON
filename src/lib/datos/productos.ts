@@ -196,8 +196,8 @@ export async function detalleProducto(asin: string): Promise<DetalleProducto> {
     if (a.asin !== asin) continue;
     skus.add(a.sku);
     for (const [region, c] of Object.entries(a.porRegion)) {
-      const t = (stockPorRegion[region] ??= { total: 0, vendible: 0, reservado: 0, enCamino: 0, noVendible: 0, investigando: 0 });
-      for (const k of Object.keys(t) as (keyof CantidadesStock)[]) t[k] += c[k];
+      const t = (stockPorRegion[region] ??= { total: 0, vendible: 0, reservado: 0, pedidos: 0, enCamino: 0, noVendible: 0, investigando: 0 });
+      for (const k of Object.keys(t) as (keyof CantidadesStock)[]) t[k] = (t[k] ?? 0) + (c[k] ?? 0);
     }
   }
   const reembolsos30: Record<string, number> = {};
