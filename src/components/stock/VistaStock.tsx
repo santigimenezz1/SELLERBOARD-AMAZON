@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { ArticuloStock, CantidadesStock, Stock } from "@/lib/datos/stock";
 import { ETIQUETAS_POR_ASIN } from "@/lib/datos/etiquetas";
@@ -39,6 +39,15 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
   const router = useRouter();
   const [estado, setEstado] = useState<{ tipo: "idle" | "cargando" } | { tipo: "error"; msg: string }>({ tipo: "idle" });
   const [verTodos, setVerTodos] = useState(false);
+  // A snapshot saved before customer orders were stored apart would count them as "will arrive": refresh it once.
+  const sinPedidos = !!stock?.articulos.some((a) => Object.values(a.porRegion).some((c) => c.pedidos === undefined));
+  const autoActualizado = useRef(false);
+  useEffect(() => {
+    if (!sinPedidos || autoActualizado.current) return;
+    autoActualizado.current = true;
+    void actualizar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sinPedidos]);
 
   async function actualizar() {
     setEstado({ tipo: "cargando" });
