@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { ArticuloStock, CantidadesStock, Stock } from "@/lib/datos/stock";
 import { ETIQUETAS_POR_ASIN } from "@/lib/datos/etiquetas";
@@ -149,28 +149,35 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
           </div>
           <div className="mt-2 overflow-x-auto">
             <table className="tabular w-full min-w-[760px] text-sm">
+              {/* Each region gets two columns: on sale now (green) and what will arrive (light blue). */}
               <thead>
-                <tr className="border-b border-white/[0.06] text-xs text-ink-400">
-                  <th scope="col" className="py-2.5 pr-3 pl-5 text-left font-medium">
+                <tr className="text-xs text-ink-400">
+                  <th scope="col" rowSpan={2} className="border-b border-white/[0.06] py-2.5 pr-3 pl-5 text-left align-bottom font-medium">
                     Producto
                   </th>
                   {stock.regiones.map((r) => (
-                    <th key={r.id} scope="col" className="px-3 py-2.5 text-right font-medium" title={r.paises.join(", ")}>
+                    <th key={r.id} scope="colgroup" colSpan={2} className="border-l border-white/[0.06] px-3 pt-2.5 pb-1 text-center text-sm font-medium text-ink-100" title={r.paises.join(", ")}>
                       <span className="inline-flex items-center gap-1.5">
                         {r.bandera && <span aria-hidden className={`fi fi-${r.bandera} rounded-[2px]`} />}
                         {r.nombre}
                       </span>
                     </th>
                   ))}
-                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                    A la venta
+                  <th scope="col" rowSpan={2} className="border-b border-l border-white/[0.06] py-2.5 pr-5 pl-3 text-right align-bottom font-medium text-ink-100">
+                    Total por vender
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                    Llegará
-                  </th>
-                  <th scope="col" className="py-2.5 pr-5 pl-3 text-right font-medium text-ink-100">
-                    Por vender
-                  </th>
+                </tr>
+                <tr className="border-b border-white/[0.06] text-xs">
+                  {stock.regiones.map((r) => (
+                    <Fragment key={r.id}>
+                      <th scope="col" className="border-l border-white/[0.06] px-3 pb-2.5 text-right font-medium text-success">
+                        A la venta
+                      </th>
+                      <th scope="col" className="px-3 pb-2.5 text-right font-medium text-sky-300">
+                        Llegará
+                      </th>
+                    </Fragment>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.05]">
@@ -204,14 +211,16 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
                           </div>
                         </div>
                       </td>
-                      {stock.regiones.map((r) => (
-                        <td key={r.id} className="px-3 py-3 text-right text-base text-ink-100">
-                          {formatNumero(porVender(a.porRegion[r.id] ?? CERO))}
-                        </td>
-                      ))}
-                      <td className="px-3 py-3 text-right text-success">{formatNumero(t.vendible)}</td>
-                      <td className="px-3 py-3 text-right text-sky-300">{formatNumero(proximamente(t))}</td>
-                      <td className="py-3 pr-5 pl-3 text-right text-lg font-semibold text-ink-100">{formatNumero(porVender(t))}</td>
+                      {stock.regiones.map((r) => {
+                        const c = a.porRegion[r.id] ?? CERO;
+                        return (
+                          <Fragment key={r.id}>
+                            <td className="border-l border-white/[0.06] px-3 py-3 text-right text-lg font-semibold text-success">{formatNumero(c.vendible)}</td>
+                            <td className="px-3 py-3 text-right text-lg font-semibold text-sky-300">{formatNumero(proximamente(c))}</td>
+                          </Fragment>
+                        );
+                      })}
+                      <td className="border-l border-white/[0.06] py-3 pr-5 pl-3 text-right text-lg font-semibold text-ink-100">{formatNumero(porVender(t))}</td>
                     </tr>
                   );
                 })}
