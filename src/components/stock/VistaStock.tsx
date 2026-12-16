@@ -92,18 +92,23 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
   const delRegion = (r: string) => stock.articulos.reduce((s, a) => sumar({ sku: "", asin: "", nombre: "", porRegion: { a: s, b: a.porRegion[r] ?? CERO } }), CERO);
   const porRegion = stock.regiones.map((r) => ({ r, c: delRegion(r.id) }));
 
-  type Tarjeta = { titulo: string; valor: number; grande?: boolean; bandera?: string; nota?: string };
+  // Green: total and on sale now. Light blue: what will arrive. Regions stay neutral.
+  type Tarjeta = { titulo: string; valor: number; grande?: boolean; color?: "verde" | "celeste"; bandera?: string; nota?: string };
   const tarjetas: Tarjeta[] = [
-    { titulo: "Stock por vender", valor: porVender(total), grande: true, nota: "a la venta + próximamente" },
+    { titulo: "Stock total por vender", valor: porVender(total), grande: true, color: "verde", nota: "a la venta + llegará" },
+    { titulo: "A la venta ahora", valor: total.vendible, color: "verde", nota: "se pueden comprar ya" },
+    { titulo: "Llegará a la venta", valor: proximamente(total), color: "celeste", nota: "traslados entre almacenes y en proceso" },
     ...porRegion.map(({ r, c }) => ({
       titulo: `Por vender · ${r.nombre}`,
       valor: porVender(c),
       bandera: r.bandera,
-      nota: `${formatNumero(c.vendible)} a la venta + ${formatNumero(proximamente(c))} próximamente`,
+      nota: `${formatNumero(c.vendible)} a la venta + ${formatNumero(proximamente(c))} llegará`,
     })),
-    { titulo: "A la venta ahora", valor: total.vendible, nota: "se pueden comprar ya" },
-    { titulo: "Próximamente a la venta", valor: proximamente(total), nota: "traslados entre almacenes y en proceso" },
   ];
+  const estilo = {
+    verde: { caja: "border-success/40 bg-success/[0.08]", num: "text-success" },
+    celeste: { caja: "border-sky-400/40 bg-sky-400/[0.08]", num: "text-sky-300" },
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -111,12 +116,12 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]">
         {tarjetas.map((t) => (
-          <section key={t.titulo} className={`rounded-xl border p-4 ${t.grande ? "border-accent-500/40 bg-accent-500/[0.07]" : "border-white/[0.06] bg-ink-900/70"}`}>
+          <section key={t.titulo} className={`rounded-xl border p-4 ${t.color ? estilo[t.color].caja : "border-white/[0.06] bg-ink-900/70"}`}>
             <h2 className="flex items-center gap-1.5 text-xs text-ink-400">
               {t.bandera && <span aria-hidden className={`fi fi-${t.bandera} rounded-[2px]`} />}
               {t.titulo}
             </h2>
-            <p className={`tabular mt-1 font-semibold tracking-tight text-ink-100 ${t.grande ? "text-3xl" : "text-2xl"}`}>{formatNumero(t.valor)}</p>
+            <p className={`tabular mt-1 font-semibold tracking-tight ${t.color ? estilo[t.color].num : "text-ink-100"} ${t.grande ? "text-3xl" : "text-2xl"}`}>{formatNumero(t.valor)}</p>
             {t.nota && <p className="mt-0.5 text-[11px] text-ink-400">{t.nota}</p>}
           </section>
         ))}
@@ -161,7 +166,7 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
                     A la venta
                   </th>
                   <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                    Próximamente
+                    Llegará
                   </th>
                   <th scope="col" className="py-2.5 pr-5 pl-3 text-right font-medium text-ink-100">
                     Por vender
@@ -204,8 +209,8 @@ export function VistaStock({ stock, imagenes, titulos, capacidad }: Props) {
                           {formatNumero(porVender(a.porRegion[r.id] ?? CERO))}
                         </td>
                       ))}
-                      <td className="px-3 py-3 text-right text-ink-300">{formatNumero(t.vendible)}</td>
-                      <td className="px-3 py-3 text-right text-ink-300">{formatNumero(proximamente(t))}</td>
+                      <td className="px-3 py-3 text-right text-success">{formatNumero(t.vendible)}</td>
+                      <td className="px-3 py-3 text-right text-sky-300">{formatNumero(proximamente(t))}</td>
                       <td className="py-3 pr-5 pl-3 text-right text-lg font-semibold text-ink-100">{formatNumero(porVender(t))}</td>
                     </tr>
                   );
