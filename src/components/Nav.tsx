@@ -23,6 +23,7 @@ const ENLACES = [
   { href: "/saldo-retirar", texto: "Saldo a retirar" },
   { href: "/pagos", texto: "Pagos" },
   { href: "/importaciones", texto: "Importaciones" },
+  { href: "/pedidos-alibaba", texto: "Pedidos Alibaba" },
   { href: "/cuenta", texto: "Estado de la cuenta" },
 ] as const;
 
