@@ -6,14 +6,14 @@ import { fallo, permitido } from "../../../permiso";
 
 type Ctx = { params: Promise<{ id: string; campo: string }> };
 
-/** Opens the photo or the receipt through a short-lived signed link. */
+/** Opens the photo or a receipt through a short-lived signed link (?descargar=1 downloads it). */
 export async function GET(req: NextRequest, { params }: Ctx) {
   const user = await getSessionUser(true);
   if (!user) return NextResponse.redirect(new URL("/login", req.url));
   if (user.rol !== "dueno") return NextResponse.json({ error: "No disponible" }, { status: 403 });
   try {
     const { id, campo } = await params;
-    return NextResponse.redirect(await enlaceArchivoPedido(id, campo));
+    return NextResponse.redirect(await enlaceArchivoPedido(id, campo, req.nextUrl.searchParams.get("descargar") === "1"));
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "No se pudo abrir" }, { status: 404 });
   }

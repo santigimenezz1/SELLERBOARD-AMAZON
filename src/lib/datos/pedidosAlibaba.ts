@@ -17,7 +17,7 @@ export const MONEDAS = ["USD", "EUR", "CNY"] as const;
 export type MonedaPedido = (typeof MONEDAS)[number];
 
 /** The files an order can hold, one of each. */
-export const CAMPOS_ARCHIVO = ["imagen", "comprobante"] as const;
+export const CAMPOS_ARCHIVO = ["imagen", "documentoPedido", "comprobante", "comprobanteRestante"] as const;
 export type CampoArchivo = (typeof CAMPOS_ARCHIVO)[number];
 export const esCampoArchivo = (v: unknown): v is CampoArchivo => CAMPOS_ARCHIVO.includes(v as CampoArchivo);
 
@@ -38,9 +38,16 @@ export type PedidoAlibaba = {
   deposito: number | null;
   /** What is still left to pay (usually 70 %, when the goods are finished). */
   restante: number | null;
+  /** true once the rest has been paid (then `restante` is the real amount in euros). */
+  restantePagado?: boolean;
   notas: string;
   imagen: ArchivoPedido | null;
+  /** The order on Alibaba with its total (a screenshot or PDF). */
+  documentoPedido?: ArchivoPedido | null;
+  /** Receipt of the deposit. */
   comprobante: ArchivoPedido | null;
+  /** Receipt of the rest. */
+  comprobanteRestante?: ArchivoPedido | null;
   creadoEn: string;
 };
 
@@ -101,6 +108,7 @@ function campos(body: Record<string, unknown>, previo?: PedidoAlibaba) {
     total: "total" in body ? importe(body.total) : (previo?.total ?? null),
     deposito: "deposito" in body ? importe(body.deposito) : (previo?.deposito ?? null),
     restante: "restante" in body ? importe(body.restante) : (previo?.restante ?? null),
+    restantePagado: "restantePagado" in body ? body.restantePagado === true : (previo?.restantePagado ?? false),
     notas: "notas" in body ? texto(body.notas, 2000) : (previo?.notas ?? ""),
   };
 }
@@ -129,19 +137,19 @@ export async function borrarPedidoAlibaba(id: string): Promise<void> {
   const lista = await cargar();
   const p = buscar(lista, id);
   for (const campo of CAMPOS_ARCHIVO) {
-    const a = p[campo];
+    const a = p[campo] ?? null;
     if (a) await bucket().file(ruta(p, a)).delete({ ignoreNotFound: true });
   }
   await guardar((await cargar()).filter((x) => x.id !== id));
 }
 
-/** Puts the order's photo or deposit receipt, replacing the previous one. Images (and PDF for the receipt). */
+/** Puts the order's photo or a payment receipt, replacing the previous one. Images (and PDF for the receipts). */
 export async function subirArchivoPedido(id: string, campo: unknown, archivo: File): Promise<ArchivoPedido> {
   if (!esCampoArchivo(campo)) throw new Error("Archivo no válido");
   if (archivo.size === 0) throw new Error("El archivo está vacío");
   if (archivo.size > TAMANO_MAXIMO_ARCHIVO) throw new Error("El archivo pasa de 20 MB");
   const contentType = archivo.type || "application/octet-stream";
-  const valido = contentType.startsWith("image/") || (campo === "comprobante" && contentType === "application/pdf");
+  const valido = contentType.startsWith("image/") || (campo !== "imagen" && contentType === "application/pdf");
   if (!valido) throw new Error(campo === "imagen" ? "Solo imágenes" : "Solo imágenes o PDF");
   const p = buscar(await cargar(), id);
   const nuevo: ArchivoPedido = {
@@ -158,7 +166,7 @@ export async function subirArchivoPedido(id: string, campo: unknown, archivo: Fi
     if (e instanceof Error && /bucket does not exist/i.test(e.message)) throw new Error("Falta activar Storage en la consola de Firebase (Storage → Comenzar)");
     throw e;
   }
-  const anterior = p[campo];
+  const anterior = p[campo] ?? null;
   // Re-read the list after the upload: the order may have changed meanwhile.
   await guardar((await cargar()).map((x) => (x.id === id ? { ...x, [campo]: nuevo } : x)));
   if (anterior) await bucket().file(ruta(p, anterior)).delete({ ignoreNotFound: true });
@@ -169,20 +177,20 @@ export async function borrarArchivoPedido(id: string, campo: unknown): Promise<v
   if (!esCampoArchivo(campo)) throw new Error("Archivo no válido");
   const lista = await cargar();
   const p = buscar(lista, id);
-  const a = p[campo];
+  const a = p[campo] ?? null;
   if (!a) return;
   await bucket().file(ruta(p, a)).delete({ ignoreNotFound: true });
   await guardar(lista.map((x) => (x.id === id ? { ...x, [campo]: null } : x)));
 }
 
-/** A short-lived signed link to view the file. */
-export async function enlaceArchivoPedido(id: string, campo: unknown): Promise<string> {
+/** A short-lived signed link to view the file, or to download it. */
+export async function enlaceArchivoPedido(id: string, campo: unknown, descargar = false): Promise<string> {
   if (!esCampoArchivo(campo)) throw new Error("Archivo no válido");
   const p = buscar(await cargar(), id);
-  const a = p[campo];
+  const a = p[campo] ?? null;
   if (!a) throw new Error("No hay archivo");
   const [url] = await bucket()
     .file(ruta(p, a))
-    .getSignedUrl({ action: "read", expires: Date.now() + 10 * 60_000, responseDisposition: `inline; filename="${a.archivo}"`, responseType: a.contentType });
+    .getSignedUrl({ action: "read", expires: Date.now() + 10 * 60_000, responseDisposition: `${descargar ? "attachment" : "inline"}; filename="${a.archivo}"`, responseType: a.contentType });
   return url;
 }

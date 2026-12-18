@@ -11,6 +11,9 @@ import { RefrescoAutomatico } from "@/components/RefrescoAutomatico";
 import { RenovarSesion } from "@/components/RenovarSesion";
 import { Chat } from "@/components/chat/Chat";
 
+/** «Pregunta a tu app» hidden for now: set to true to show the data chat again. */
+const CON_CHAT = false;
+
 // Every page here depends on the signed-in user and live data: never pre-render them at build time. Without this
 // the build tries to, and each attempt loads the whole order history from Firestore (thousands of reads per build
 // or deploy) before giving up on the session cookie.
@@ -48,7 +51,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <RenovarSesion />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">{children}</main>
       {/* «Pregunta a tu app»: the data chat, on every page (not for guests: it reads the owner's data). */}
-      {!invitado && <Chat />}
+      {CON_CHAT && !invitado && <Chat />}
     </div>
   );
 }
