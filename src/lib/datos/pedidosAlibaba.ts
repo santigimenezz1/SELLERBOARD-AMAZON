@@ -167,9 +167,15 @@ const parteVacia = (body: Record<string, unknown>): ParteAlibaba => ({
   comprobanteRestante: null,
 });
 
-/** New order with its first part (proveedor, total, deposito, restante in the same body). */
+/** Most parts an order can have. */
+const MAXIMO_PARTES = 10;
+
+/** New order with its parts: `partes` [{ proveedor, total, deposito, restante }…], or a single part in the body itself. */
 export async function crearPedidoAlibaba(body: Record<string, unknown>): Promise<PedidoAlibaba> {
-  const pedido: PedidoAlibaba = { id: nuevoId(), ...camposPedido(body), imagen: null, partes: [parteVacia(body)], creadoEn: new Date().toISOString() };
+  const lista = Array.isArray(body.partes) ? (body.partes as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : [];
+  if (lista.length > MAXIMO_PARTES) throw new Error(`Como mucho ${MAXIMO_PARTES} partes`);
+  const partes = lista.length ? lista.map(parteVacia) : [parteVacia(body)];
+  const pedido: PedidoAlibaba = { id: nuevoId(), ...camposPedido(body), imagen: null, partes, creadoEn: new Date().toISOString() };
   await guardar([...(await cargar()), pedido]);
   return pedido;
 }
@@ -199,7 +205,10 @@ export async function editarPedidoAlibaba(id: string, body: Record<string, unkno
 
 /** Adds another part: another separate order, or another supplier. */
 export async function anadirParte(id: string, body: Record<string, unknown>): Promise<PedidoAlibaba> {
-  return cambiar(id, (p) => ({ ...p, partes: [...p.partes, parteVacia(body)] }));
+  return cambiar(id, (p) => {
+    if (p.partes.length >= MAXIMO_PARTES) throw new Error(`Como mucho ${MAXIMO_PARTES} partes`);
+    return { ...p, partes: [...p.partes, parteVacia(body)] };
+  });
 }
 
 export async function editarParte(id: string, parteId: string, body: Record<string, unknown>): Promise<PedidoAlibaba> {

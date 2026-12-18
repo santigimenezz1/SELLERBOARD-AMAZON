@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ArchivoPedido, CampoParte, ParteAlibaba, PedidoAlibaba } from "@/lib/datos/pedidosAlibaba";
-import { formatMoneda } from "@/lib/format";
 import { Spinner } from "@/components/Spinner";
 
 const API = "/api/pedidos-alibaba";
 const hoy = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
 const fecha = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" });
+/** Amounts written with the currency code after them: «1.400,00 USD», «918,04 EUR». */
+const formatMoneda = (v: number, m: string) => `${v.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" })} ${m}`;
 const dinero = (v: number | null, m: string) => (v === null ? "—" : formatMoneda(v, m));
 const redondo = (v: number) => Math.round(v * 100) / 100;
 
@@ -152,8 +153,13 @@ function TarjetaPedido({ p, soloLectura, usdEur }: { p: PedidoAlibaba; soloLectu
               </div>
               <p className="text-xs text-ink-400">{fecha(p.fecha)}</p>
             </div>
+            {/* The whole order's total in dollars (all its parts), big at the top. */}
+            <div className="ml-auto text-right">
+              <p className="text-[11px] font-semibold tracking-wide text-ink-400">TOTAL DEL PEDIDO (USD)</p>
+              <p className="tabular text-3xl leading-tight font-bold text-success">{formatMoneda(totalUsd, "USD")}</p>
+            </div>
             {!soloLectura && (
-              <div className="flex gap-3 text-xs">
+              <div className="flex gap-3 self-start text-xs">
                 <button onClick={() => setEditando(true)} className="text-ink-400 hover:text-ink-100">
                   Editar
                 </button>
@@ -351,7 +357,7 @@ function BloqueParte({
           {documento("documentoPedido")}
         </div>
         <div className="rounded-lg bg-success/[0.07] px-3 py-2">
-          <p className="text-[11px] text-ink-400">Pagado (depósito) en €</p>
+          <p className="text-[11px] text-ink-400">Pagado (depósito) en EUR</p>
           <p className="tabular text-lg font-semibold text-success">{dinero(parte.deposito, "EUR")}</p>
           {documento("comprobante")}
         </div>
@@ -370,7 +376,7 @@ function BloqueParte({
           </div>
         ) : (
           <div className="rounded-lg bg-danger/[0.08] px-3 py-2">
-            <p className="text-[11px] text-ink-400">Restante por pagar en € {c.estimado && <span className="font-semibold text-danger">· ESTIMADO</span>}</p>
+            <p className="text-[11px] text-ink-400">Restante por pagar en EUR {c.estimado && <span className="font-semibold text-danger">· ESTIMADO</span>}</p>
             {pago === null ? (
               <>
                 <p className="tabular text-lg font-semibold text-danger">
@@ -389,7 +395,7 @@ function BloqueParte({
               </>
             ) : (
               <form onSubmit={(e) => (e.preventDefault(), guardar({ restante: pago, restantePagado: true }))} className="mt-1 flex flex-col gap-1.5">
-                <span className="text-[11px] text-ink-300">¿Cuánto pagaste en €?</span>
+                <span className="text-[11px] text-ink-300">¿Cuánto pagaste en EUR?</span>
                 <input
                   inputMode="decimal"
                   autoFocus
@@ -528,14 +534,14 @@ function CamposParte({ d, onCambio }: { d: DatosParte; onCambio: (d: DatosParte)
       </label>
       <label className={ETIQUETA}>
         Total del pedido (USD)
-        <input inputMode="decimal" className={`${CAMPO} tabular`} value={d.total} onChange={(e) => onCambio({ ...d, total: e.target.value })} placeholder="0 $" />
+        <input inputMode="decimal" className={`${CAMPO} tabular`} value={d.total} onChange={(e) => onCambio({ ...d, total: e.target.value })} placeholder="0 USD" />
       </label>
       <label className={ETIQUETA}>
-        <span className="text-success">Pagado (depósito) en €</span>
-        <input inputMode="decimal" className={`${CAMPO} tabular`} value={d.deposito} onChange={(e) => onCambio({ ...d, deposito: e.target.value })} placeholder="0 €" />
+        <span className="text-success">Pagado (depósito) en EUR</span>
+        <input inputMode="decimal" className={`${CAMPO} tabular`} value={d.deposito} onChange={(e) => onCambio({ ...d, deposito: e.target.value })} placeholder="0 EUR" />
       </label>
       <label className={ETIQUETA}>
-        <span className="text-danger">Restante por pagar en €</span>
+        <span className="text-danger">Restante por pagar en EUR</span>
         <input
           inputMode="decimal"
           className={`${CAMPO} tabular`}
@@ -596,12 +602,13 @@ function FormPedido({ pedido, onCerrar }: { pedido?: PedidoAlibaba; onCerrar: ()
     unidades: pedido?.unidades != null ? String(pedido.unidades) : "",
     notas: pedido?.notas ?? "",
   });
-  const [parte, setParte] = useState(datosParte());
+  // A new order can be made of several parts (separate orders or suppliers) from the start.
+  const [partes, setPartes] = useState([datosParte()]);
   const { guardando, error, enviar } = useGuardar(onCerrar);
 
   return (
     <form
-      onSubmit={(e) => (e.preventDefault(), enviar(pedido ? `${API}/${pedido.id}` : API, json(pedido ? "PATCH" : "POST", pedido ? f : { ...f, ...parte })))}
+      onSubmit={(e) => (e.preventDefault(), enviar(pedido ? `${API}/${pedido.id}` : API, json(pedido ? "PATCH" : "POST", pedido ? f : { ...f, partes })))}
       className="flex flex-col gap-4 rounded-2xl border border-accent-500/30 bg-ink-900/70 p-4"
     >
       <h3 className="text-base font-semibold text-ink-100">{pedido ? "Editar pedido" : "Nuevo pedido"}</h3>
@@ -618,11 +625,28 @@ function FormPedido({ pedido, onCerrar }: { pedido?: PedidoAlibaba; onCerrar: ()
           Unidades (todas las partes)
           <input inputMode="numeric" className={`${CAMPO} tabular`} value={f.unidades} onChange={(e) => setF({ ...f, unidades: e.target.value.replace(/[^\d]/g, "") })} placeholder="Ej.: 1000" />
         </label>
-        {!pedido && (
-          <>
-            <p className="text-xs font-semibold text-accent-400 sm:col-span-2 lg:col-span-4">Parte 1 (si hay otro pedido o proveedor, lo añades después en la tarjeta)</p>
-            <CamposParte d={parte} onCambio={setParte} />
-          </>
+        {!pedido &&
+          partes.map((d, i) => (
+            <div key={i} className="grid grid-cols-1 gap-3 rounded-xl border-l-4 border-accent-500/60 bg-white/[0.02] py-2 pr-2 pl-3 sm:col-span-2 sm:grid-cols-2 lg:col-span-4 lg:grid-cols-4">
+              <div className="flex items-center justify-between sm:col-span-2 lg:col-span-4">
+                <p className="text-xs font-semibold text-accent-400">{partes.length > 1 ? `Parte ${i + 1}` : "Proveedor y pagos"}</p>
+                {partes.length > 1 && (
+                  <button type="button" onClick={() => setPartes(partes.filter((_, j) => j !== i))} className="text-xs text-ink-400 hover:text-danger">
+                    Quitar
+                  </button>
+                )}
+              </div>
+              <CamposParte d={d} onCambio={(n) => setPartes(partes.map((x, j) => (j === i ? n : x)))} />
+            </div>
+          ))}
+        {!pedido && partes.length < 10 && (
+          <button
+            type="button"
+            onClick={() => setPartes([...partes, datosParte()])}
+            className="w-fit rounded-lg border border-dashed border-white/[0.15] px-3 py-1.5 text-xs text-ink-300 hover:border-accent-500/60 hover:text-ink-100 sm:col-span-2 lg:col-span-4"
+          >
+            + Añadir otra parte / proveedor
+          </button>
         )}
         <label className={`${ETIQUETA} sm:col-span-2 lg:col-span-4`}>
           Notas
