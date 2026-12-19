@@ -240,6 +240,8 @@ un programador externo (cron-job.org o un cron de Railway). Cada llamada es **r�
 cuenta y Gmail). El botón «Sincronizar» siempre hace una completa. Si coincide con otra en curso, la llamada se omite.
 Las completas borran el historial de `sincronizaciones` de más de 14 días. Las páginas abiertas miran cada minuto
 (`/api/sync/ultima`, desde memoria) y recargan sus datos cuando hay una sincronización nueva.
+Además, en producción, `src/instrumentation.ts` revisa los mensajes de clientes (Gmail) cada minuto para avisarlos
+por Telegram cuanto antes.
 
 ## Avisos de ventas por Telegram
 

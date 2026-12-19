@@ -152,7 +152,7 @@ export default async function MensajesPage({ searchParams }: PageProps<"/mensaje
           ))}
         </ul>
       )}
-      {actualizadoEn && <p className="text-xs text-ink-500">Comprobado: {fechaHora(actualizadoEn)} · se revisa en cada sincronización (cada 5 minutos) y cada mensaje nuevo se avisa por Telegram.</p>}
+      {actualizadoEn && <p className="text-xs text-ink-500">Comprobado: {fechaHora(actualizadoEn)} · se revisa cada minuto y cada mensaje nuevo se avisa por Telegram.</p>}
     </div>
   );
 }

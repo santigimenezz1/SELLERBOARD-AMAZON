@@ -8,12 +8,12 @@ import { avisarMensajesClientes } from "@/lib/telegram";
 /*
  * Buyer messages. Amazon's API can't read them, but it emails a copy of each one (…@marketplace.amazon.xx) to the
  * address set in Seller Central's notification preferences; the connected Gmail is read (read only). One doc,
- * `config/mensajesClientes`, kept in memory; every sync (each 5 min) adds the new ones and notifies them.
+ * `config/mensajesClientes`, kept in memory; every minute (and every sync) adds the new ones and notifies them.
  */
 
 type Doc = { lista: CorreoCliente[]; actualizadoEn: string | null };
 const MAXIMO = 400;
-const g = globalThis as unknown as { __mensajesClientes?: Doc };
+const g = globalThis as unknown as { __mensajesClientes?: Doc; __revisandoMensajes?: Promise<CorreoCliente[]> };
 const ref = () => adminDb().collection("config").doc("mensajesClientes");
 
 export async function obtenerMensajes(): Promise<Doc> {
@@ -30,6 +30,13 @@ export async function obtenerMensajes(): Promise<Doc> {
  * makes the same message ring twice.
  */
 export async function actualizarMensajes(): Promise<CorreoCliente[]> {
+  // The every-minute check and a sync can meet: they share one run, so a message never rings twice.
+  if (g.__revisandoMensajes) return g.__revisandoMensajes;
+  g.__revisandoMensajes = revisar().finally(() => (g.__revisandoMensajes = undefined));
+  return g.__revisandoMensajes;
+}
+
+async function revisar(): Promise<CorreoCliente[]> {
   const doc = await obtenerMensajes();
   const nuevos = await correosClientesNuevos(new Set(doc.lista.map((m) => m.id)));
   if (nuevos.length === 0 && doc.actualizadoEn) return [];
