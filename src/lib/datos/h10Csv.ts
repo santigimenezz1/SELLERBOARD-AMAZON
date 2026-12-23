@@ -225,6 +225,19 @@ export function frecuenciaDesdeCsv(filas: string[][]): { palabra: string; veces:
 }
 
 const columna = (cabecera: string[], nombre: string | null) => (nombre ? cabecera.findIndex((c) => c.trim().toLowerCase() === nombre.trim().toLowerCase()) : -1);
+/** Each product's main photo in an Xray export, by ASIN: only Amazon's own picture addresses, at 600 px. */
+export function fotosDeXray(filas: string[][]): Map<string, string> {
+  const cab = (filas[0] ?? []).map(plano);
+  const iFoto = cab.findIndex((c) => ["image url", "url de la imagen", "url de imagen"].includes(c));
+  const iAsin = cab.indexOf("asin");
+  const fotos = new Map<string, string>();
+  if (iFoto < 0 || iAsin < 0) return fotos;
+  for (const f of filas.slice(1)) {
+    const m = (f[iFoto] ?? "").trim().match(/^https:\/\/(?:m\.media-amazon\.com|images-[a-z]+\.ssl-images-amazon\.com)\/images\/I\/([\w%+-]+)\.(?:[^/]*\.)?(jpg|jpeg|png|webp)$/i);
+    if (m) fotos.set((f[iAsin] ?? "").trim(), `https://m.media-amazon.com/images/I/${m[1]}._SL600_.${m[2]}`);
+  }
+  return fotos;
+}
 const redondear = (v: number) => Math.round(v * 100) / 100;
 
 /** An Xray export → the market of that keyword in that country, worked out like the Xray header does. */
@@ -234,6 +247,7 @@ export function mercadoDesdeCsv(filas: string[][], mapa: MapaXray, info: { codig
   const txt = (f: string[], k: keyof MapaXray) => (i[k] >= 0 ? (f[i[k]] ?? "").trim() : "");
   const num = (f: string[], k: keyof MapaXray) => (i[k] >= 0 ? numero(f[i[k]]) : null);
 
+  const fotos = fotosDeXray(filas);
   const competidores: CompetidorXray[] = datos
     .map((f, n) => ({
       puesto: n + 1,
@@ -251,6 +265,7 @@ export function mercadoDesdeCsv(filas: string[][], mapa: MapaXray, info: { codig
       tarifaFba: num(f, "tarifaFba"),
       tamano: txt(f, "tamano") || null,
       peso: txt(f, "peso") || null,
+      foto: fotos.get(txt(f, "asin")) ?? null,
     }))
     .filter((c) => c.titulo || c.asin);
 

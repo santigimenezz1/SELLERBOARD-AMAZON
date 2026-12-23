@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { HERRAMIENTAS_H10, PAISES_H10, type ArchivoH10, type HerramientaH10 } from "@/lib/datos/h10Tipos";
+import { HERRAMIENTAS_H10, paisesDeZona, type ArchivoH10, type HerramientaH10, type ZonaH10 } from "@/lib/datos/h10Tipos";
 import { nombrePais } from "@/lib/datos/h10Analisis";
 import { Spinner } from "@/components/Spinner";
 import { Pais, Tarjeta } from "./comun";
@@ -45,7 +45,6 @@ const GRUPOS: { ambito: Ambito; titulo: string }[] = [
   { ambito: "producto", titulo: "Una vez por producto (tuyo)" },
 ];
 /** The countries the list asks for, in the order of the rest of the module. */
-const PAISES_LISTA = PAISES_H10;
 
 /** «Rebounder für Fußball» → «rebounder fur fussball»: the same search however it was written. */
 const normalizar = (t: string) =>
@@ -78,6 +77,7 @@ const busquedasXray = (archivos: ArchivoH10[], pais: string, secundarias: boolea
  */
 export function PestanaDatos({
   estudioId,
+  zona,
   archivos,
   costesPropios,
   cajaPropia,
@@ -89,6 +89,8 @@ export function PestanaDatos({
   asinsCerebro,
 }: {
   estudioId: string;
+  /** The list asks only for this zone's countries. */
+  zona: ZonaH10;
   archivos: ArchivoH10[];
   costesPropios: boolean;
   cajaPropia: boolean;
@@ -156,7 +158,7 @@ export function PestanaDatos({
     router.refresh();
   };
 
-  const columnas: string[] = [...PAISES_LISTA];
+  const columnas: string[] = paisesDeZona(zona);
   const validos = archivos.filter((a) => a.estado !== "error");
   /** Files that tick an item (in a country, or anywhere for the once-only ones). */
   const cuantos = (it: ItemLista, pais?: string): number => {
@@ -189,19 +191,19 @@ export function PestanaDatos({
 
   return (
     <div className="flex flex-col gap-4">
-      <Tarjeta id={`subir-${estudioId}`} titulo="Subir archivos de Helium 10" subtitulo="CSV exportados (lo mejor: datos completos y exactos) o capturas de pantalla. La IA reconoce la herramienta y el país; si quieres, indícalos tú.">
+      <Tarjeta id={`subir-${estudioId}`} titulo={`Subir archivos de Helium 10${zona === "US" ? " de Estados Unidos" : ""}`} subtitulo={`CSV exportados (lo mejor: datos completos y exactos) o capturas de pantalla. ${zona === "US" ? "Solo de amazon.com: los de Europa van en su estudio." : "La IA reconoce la herramienta y el país; si quieres, indícalos tú."}`}>
         <div className="mb-3 flex flex-wrap gap-2">
-          <label className="flex items-center gap-2 text-xs text-ink-400">
+          {zona !== "US" && <label className="flex items-center gap-2 text-xs text-ink-400">
             País
             <select className={campo} value={pais} onChange={(e) => setPais(e.target.value)} disabled={!!cola}>
               <option value="">Automático</option>
-              {PAISES_H10.map((p) => (
+              {paisesDeZona(zona).map((p) => (
                 <option key={p} value={p}>
                   {nombrePais(p)}
                 </option>
               ))}
             </select>
-          </label>
+          </label>}
           <label className="flex items-center gap-2 text-xs text-ink-400">
             Herramienta
             <select className={campo} value={herramienta} onChange={(e) => setHerramienta(e.target.value)} disabled={!!cola}>

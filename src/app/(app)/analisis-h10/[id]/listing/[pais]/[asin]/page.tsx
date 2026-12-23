@@ -39,11 +39,13 @@ export default async function ListingH10({ params }: PageProps<"/analisis-h10/[i
           ? `Fotos, título, bullets y descripción reales del catálogo de Amazon (cargados el ${real.leidoEn}${real.asin !== asin ? `, del listing de su variante ${real.asin}` : ""}) · el A+ y el vídeo no los da Amazon por API, así que siguen de ejemplo, igual que los fallos y aciertos`
           : real
           ? `Fotos, título, bullets, descripción y A+ reales de Amazon (leídos el ${real.leidoEn}${real.asin !== asin ? `, del listing de su variante ${real.asin}` : ""}) · los fallos y aciertos aún son de ejemplo, salvo los que solo cuentan fotos, bullets, A+ y vídeo`
-          : "Simulación · fotos genéricas y hallazgos de ejemplo; el título se analiza de verdad"}
+          : c.foto
+            ? "Foto principal real de Amazon · el resto de fotos y los hallazgos son de ejemplo; el título se analiza de verdad"
+            : "Simulación · fotos genéricas y hallazgos de ejemplo; el título se analiza de verdad"}
       </p>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <FotoGenerica tono={asin.charCodeAt(5)} url={real?.fotos[0]} className="w-40 shrink-0" />
+        <FotoGenerica tono={asin.charCodeAt(5)} url={real?.fotos[0] ?? c.foto} className="w-40 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-xs text-ink-400">
             <Pais codigo={pais} />

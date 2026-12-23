@@ -449,12 +449,12 @@ export function PestanaKits({ estudio, ventasPorAsin }: { estudio: EstudioH10; v
         moneda: m.moneda,
       };
       const k: KitVista = kit
-        ? { ...kit, ...base, analizado: true }
+        ? { ...kit, ...base, imagen: kit.imagen ?? c.foto ?? null, analizado: true }
         : {
             asin: c.asin!,
             marca: c.marca,
             titulo: c.titulo,
-            imagen: listingDe(estudio.listings, m.codigoPais, c.asin)?.fotos[0] ?? null,
+            imagen: listingDe(estudio.listings, m.codigoPais, c.asin)?.fotos[0] ?? c.foto ?? null,
             precio: null,
             elementos: [],
             otroProducto: null,

@@ -7,7 +7,7 @@ import { contarEscrituras, contarLecturas } from "./consumo";
 import { diaMadrid } from "./fechas";
 import { cambioAEur, EUR_POR_GBP, nombrePais } from "./h10Analisis";
 import { eurPorUnidad } from "@/lib/amazon/tiposCambio";
-import { EXTRAS_PALABRA, frecuenciaDesdeCsv, historialDesdeCsv, leerCsv, mercadoDesdeCsv, palabrasConocidas, palabrasDesdeCsv, resenasDesdeCsv, type FilaPalabra } from "./h10Csv";
+import { EXTRAS_PALABRA, frecuenciaDesdeCsv, historialDesdeCsv, fotosDeXray, leerCsv, mercadoDesdeCsv, palabrasConocidas, palabrasDesdeCsv, resenasDesdeCsv, type FilaPalabra } from "./h10Csv";
 import { agruparTemasResenas, quejasPorEstrellas, unirTemasEstrellas, type ResenaParaAnalizar, esImagen, leerBusquedas, leerCalculadora, leerCaptura, reconocerCsv, type CapturaLeida, type Pista, type TemaParaAgrupar } from "@/lib/ia/leerH10";
 import { resenasDesdeExcel } from "./h10Excel";
 import { mensajeError } from "@/lib/ia/errores";
@@ -30,6 +30,9 @@ import {
   conAmazon,
   monedaDelPais,
   PAISES_AMAZON,
+  nombreZona,
+  zonaDePais,
+  type ZonaH10,
   SIN_AMAZON_USA,
   simboloMoneda,
   type MonedaH10,
@@ -78,6 +81,10 @@ type EstudioGuardado = {
   creadoEn: string;
   actualizadoEn: string;
   archivos: ArchivoH10[];
+  /** Missing in the older ones: worked out from their files (zonaDe). */
+  zona?: ZonaH10;
+  /** The same product's study in the other zone. */
+  pareja?: string;
   supuestos?: SupuestosRentabilidad;
   asinsManuales?: string[];
   lanzamiento?: LanzamientoPropio;
@@ -199,6 +206,31 @@ const conCambio = (m: MercadoXray): MercadoXray => {
   return tasa ? { ...m, eurPorUnidad: Math.round(tasa * 10000) / 10000 } : m;
 };
 
+/**
+ * US Xrays read before the app took their photos: taken once from the stored CSV (Amazon can't be asked for them
+ * there, as «Cargar datos» does in Europe) and kept.
+ */
+async function completarFotos(entradas: Iterable<Entrada>): Promise<void> {
+  for (const e of entradas)
+    await Promise.all(
+      e.estudio.archivos.map(async (a) => {
+        const d = e.datos.get(a.id);
+        if (d?.codigoPais !== "US" || !d.mercado || !/\.csv$/i.test(a.nombre) || d.mercado.competidores.every((c) => c.foto !== undefined)) return;
+        try {
+          const [csv] = await bucket().file(ruta(e.estudio.id, a)).download();
+          const fotos = fotosDeXray(leerCsv(csv.toString("utf8")));
+          const nuevo: DatosArchivo = { ...d, mercado: { ...d.mercado, competidores: d.mercado.competidores.map((c) => ({ ...c, foto: (c.asin && fotos.get(c.asin)) || null })) } };
+          await col().doc(e.estudio.id).collection("datos").doc(a.id).update({ mercado: JSON.parse(JSON.stringify(nuevo.mercado)) });
+          contarEscrituras(1);
+          e.datos.set(a.id, nuevo);
+        } catch (err) {
+          // Without photos the study still works: tried again next time.
+          console.error("[estudiosH10] fotos del Xray", err);
+        }
+      }),
+    );
+}
+
 async function entrada(id: string): Promise<Entrada> {
   const e = (await cargar()).get(id);
   if (!e) throw new Error("Estudio no encontrado");
@@ -231,6 +263,14 @@ async function guardarEstudio(e: EstudioGuardado) {
 export type QuienPide = { uid: string; rol: "dueno" | "invitado" };
 const visiblePara = (e: EstudioGuardado, quien: QuienPide) => (quien.rol === "invitado" ? e.dueno === quien.uid : !e.dueno);
 
+/** A study's zone. The ones made before zones existed: the United States if all their files are from there. */
+const zonaDe = (e: EstudioGuardado): ZonaH10 => {
+  if (e.zona) return e.zona;
+  const paises = e.archivos.flatMap((a) => (a.codigoPais ? [a.codigoPais] : []));
+  return paises.length && paises.every((p) => p === "US") ? "US" : "EU";
+};
+export const zonaEstudio = async (id: string): Promise<ZonaH10> => zonaDe((await entrada(id)).estudio);
+
 /** Whether this user may see and change this study. */
 export async function estudioVisible(id: string, quien: QuienPide): Promise<boolean> {
   const e = (await cargar()).get(id);
@@ -242,7 +282,7 @@ export async function estudiosVisibles(quien: QuienPide): Promise<Set<string>> {
   return new Set([...(await cargar()).values()].filter((e) => visiblePara(e.estudio, quien)).map((e) => e.estudio.id));
 }
 
-export async function crearEstudio(datos: { nombre?: unknown; descripcion?: unknown }, quien: QuienPide): Promise<string> {
+export async function crearEstudio(datos: { nombre?: unknown; descripcion?: unknown; zona?: unknown }, quien: QuienPide): Promise<string> {
   const nombre = texto(datos.nombre, 80);
   if (!nombre) throw new Error("Ponle un nombre al estudio");
   const ahora = new Date().toISOString();
@@ -253,11 +293,26 @@ export async function crearEstudio(datos: { nombre?: unknown; descripcion?: unkn
     creadoEn: ahora,
     actualizadoEn: ahora,
     archivos: [],
+    zona: datos.zona === "US" ? "US" : "EU",
     ...(quien.rol === "invitado" && { dueno: quien.uid }),
   };
   await guardarEstudio(estudio);
   (await cargar()).set(estudio.id, { estudio, datos: new Map(), amazon: new Map(), listings: new Map() });
   return estudio.id;
+}
+
+/** The same product's study in the other zone: the one it has, or a new empty one tied to it. */
+export async function abrirOtraZona(id: string, quien: QuienPide): Promise<string> {
+  const e = await entrada(id);
+  if (!visiblePara(e.estudio, quien)) throw new Error("Estudio no encontrado");
+  const zona = zonaDe(e.estudio);
+  if (e.estudio.pareja && (await cargar()).has(e.estudio.pareja)) return e.estudio.pareja;
+  const nuevo = await crearEstudio({ nombre: e.estudio.nombre, descripcion: e.estudio.descripcion, zona: zona === "US" ? "EU" : "US" }, quien);
+  const otra = await entrada(nuevo);
+  otra.estudio = { ...otra.estudio, pareja: id };
+  e.estudio = { ...e.estudio, zona, pareja: nuevo };
+  await Promise.all([guardarEstudio(otra.estudio), guardarEstudio(e.estudio)]);
+  return nuevo;
 }
 
 /** A number in a range, or the current value when it isn't one. */
@@ -706,11 +761,29 @@ export async function subirArchivo(id: string, archivo: File, pista: Pista, secu
   if (archivo.size === 0) throw new Error("El archivo está vacío");
   if (archivo.size > TAMANO_MAXIMO_H10) throw new Error("El archivo pasa de 15 MB");
   const datos = Buffer.from(await archivo.arrayBuffer());
+  // Each study takes only its zone's files: a mistaken one is turned away instead of mixing both markets.
+  const zona = zonaDe(e.estudio);
+  const deOtraZona = () => new Error(zona === "US" ? "Parece de Europa: súbelo en el estudio de Europa" : "Es de Estados Unidos: súbelo en el estudio de Estados Unidos");
+  if (pista.codigoPais && zonaDePais(pista.codigoPais) !== zona) throw deOtraZona();
+  if (zona === "US") {
+    const delNombre = paisDelNombre(archivo.name);
+    if (delNombre && delNombre !== "US") throw deOtraZona();
+    if (/\.csv$/i.test(archivo.name)) {
+      const cabecera = datos.toString("utf8").split("\n", 1)[0];
+      if (/[€£]/.test(cabecera)) throw deOtraZona();
+    }
+    pista = { ...pista, codigoPais: "US" };
+  }
   const base = { id: randomUUID(), nombre: nombreArchivo(archivo.name), tipo: archivo.type || "application/octet-stream", tamano: archivo.size, subidoEn: new Date().toISOString() };
   await bucket()
     .file(ruta(id, base))
     .save(datos, { contentType: base.tipo, resumable: false });
   const r = await procesar(archivo, datos, pista, diaMadrid(new Date()));
+  const leidos = [r.meta.codigoPais, ...(r.datos?.listings ?? []).map((l) => l.codigoPais)];
+  if (leidos.some((p) => p && zonaDePais(p) !== zona)) {
+    await bucket().file(ruta(id, base)).delete({ ignoreNotFound: true });
+    throw deOtraZona();
+  }
   const nuevo: ArchivoH10 = { ...base, ...r.meta };
   if (!nuevo.error) delete nuevo.error;
   if (secundaria && nuevo.herramienta === "xray") nuevo.secundaria = true;
@@ -719,7 +792,7 @@ export async function subirArchivo(id: string, archivo: File, pista: Pista, secu
     contarEscrituras(1);
     e.datos.set(nuevo.id, r.datos);
   }
-  e.estudio = { ...e.estudio, archivos: [nuevo, ...e.estudio.archivos], actualizadoEn: nuevo.subidoEn };
+  e.estudio = { ...e.estudio, zona, archivos: [nuevo, ...e.estudio.archivos], actualizadoEn: nuevo.subidoEn };
   await guardarEstudio(e.estudio);
   return nuevo;
 }
@@ -763,14 +836,14 @@ const REINTENTO_PORTADA_MS = 6 * 3600_000;
 
 export async function portadasEstudios(): Promise<Record<string, string | null>> {
   const mapa = await cargar();
-  await prepararCambios(mapa.values());
+  await Promise.all([prepararCambios(mapa.values()), completarFotos(mapa.values())]);
   const portadas: Record<string, string | null> = {};
   for (const [id, e] of mapa) {
     const { mercados } = ensamblar(e).estudio;
     const lider = mercados
-      .flatMap((m) => m.competidores.filter((c) => c.asin && esAsin(c.asin)).map((c) => ({ asin: c.asin!, pais: m.codigoPais, eur: c.facturacion * cambioAEur(m) })))
+      .flatMap((m) => m.competidores.filter((c) => c.asin && esAsin(c.asin)).map((c) => ({ asin: c.asin!, foto: c.foto, pais: m.codigoPais, eur: c.facturacion * cambioAEur(m) })))
       // A US leader only when its photo is already stored: Amazon can't be asked for it.
-      .filter((x) => conAmazon(x.pais) || e.listings.get(`${x.pais}|${x.asin}`)?.fotos[0])
+      .filter((x) => conAmazon(x.pais) || x.foto || e.listings.get(`${x.pais}|${x.asin}`)?.fotos[0])
       .sort((a, b) => b.eur - a.eur)[0];
     if (!lider) {
       portadas[id] = null;
@@ -781,7 +854,7 @@ export async function portadasEstudios(): Promise<Record<string, string | null>>
       portadas[id] = guardada.url;
       continue;
     }
-    const delListing = e.listings.get(`${lider.pais}|${lider.asin}`)?.fotos[0];
+    const delListing = e.listings.get(`${lider.pais}|${lider.asin}`)?.fotos[0] ?? lider.foto;
     // A leader Amazon gave no photo for isn't asked again for a few hours (the list page would wait on it every time).
     const clave = `${lider.pais}|${lider.asin}`;
     const fallo = sinPortada().get(clave);
@@ -814,6 +887,7 @@ export async function guardarResenasExtension(id: string, pais: unknown, asin: u
   if (!Array.isArray(resenas) || !resenas.length) throw new Error("No hay reseñas que guardar");
   if (resenas.length > MAX_RESENAS_EXTENSION) throw new Error(`Son más de ${MAX_RESENAS_EXTENSION} reseñas`);
   const e = await entrada(id);
+  if (zonaDePais(pais) !== zonaDe(e.estudio)) throw new Error(`Este estudio es de ${nombreZona(zonaDe(e.estudio))}`);
   const celda = (v: unknown) => {
     const s = String(v ?? "").slice(0, 4000);
     return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -837,7 +911,7 @@ export async function borrarArchivo(id: string, archivoId: string): Promise<void
     await col().doc(id).collection("datos").doc(archivoId).delete();
     e.datos.delete(archivoId);
   }
-  e.estudio = { ...e.estudio, archivos: e.estudio.archivos.filter((x) => x.id !== archivoId), actualizadoEn: new Date().toISOString() };
+  e.estudio = { ...e.estudio, zona: zonaDe(e.estudio), archivos: e.estudio.archivos.filter((x) => x.id !== archivoId), actualizadoEn: new Date().toISOString() };
   await guardarEstudio(e.estudio);
   contarEscrituras(1);
 }
@@ -885,10 +959,14 @@ function ensamblar({ estudio, datos, amazon, listings: delCatalogo }: Entrada): 
   for (const sec of [false, true])
     for (const [aid, d] of [...lista].reverse())
       if (d.mercado && d.codigoPais && !principal.has(d.codigoPais) && secundario.has(aid) === sec) principal.set(d.codigoPais, sinAcentos(d.mercado.palabraClave));
+  // Uploaded as secondary without saying its search («—»): it can't be told from a main one whose search isn't known
+  // either, so it never takes that one's place.
+  const conPrincipal = new Set(lista.flatMap(([aid, d]) => (d.mercado && d.codigoPais && !secundario.has(aid) ? [d.codigoPais] : [])));
   const mercados = new Map<CodigoPais, MercadoXray>();
   const xraysAnteriores: Partial<Record<CodigoPais, MercadoXray[]>> = {};
-  for (const [, d] of lista) {
+  for (const [aid, d] of lista) {
     if (!d.mercado || !d.codigoPais) continue;
+    if (secundario.has(aid) && conPrincipal.has(d.codigoPais) && !/\p{L}/u.test(d.mercado.palabraClave)) continue;
     if (sinAcentos(d.mercado.palabraClave) !== principal.get(d.codigoPais)) continue;
     if (!mercados.has(d.codigoPais)) mercados.set(d.codigoPais, conCambio(structuredClone(d.mercado)));
     // Older Xrays of the same search: only their totals, for revenue per search. A secondary search's Xray
@@ -962,6 +1040,8 @@ function ensamblar({ estudio, datos, amazon, listings: delCatalogo }: Entrada): 
       id: estudio.id,
       nombre: estudio.nombre,
       descripcion: estudio.descripcion,
+      zona: zonaDe(estudio),
+      ...(estudio.pareja && g.__estudiosH10v5?.has(estudio.pareja) && { pareja: estudio.pareja }),
       mercados: [...mercados.values()],
       calculadoras,
       busquedas,
@@ -997,7 +1077,7 @@ function ensamblar({ estudio, datos, amazon, listings: delCatalogo }: Entrada): 
       // Each country and ASIN once: a listing read from its page (newest file) beats the catalog's, which lacks A+ and video.
       listings: [...new Map([...delCatalogo.values(), ...lista.flatMap(([, d]) => d.listings ?? []).reverse()].map((l) => [`${l.codigoPais}|${l.asin}`, l])).values()],
     },
-    paresAmazon: paresAmazon([...mercados.values()], estudio.asinsManuales ?? []),
+    paresAmazon: zonaDe(estudio) === "US" ? [] : paresAmazon([...mercados.values()], estudio.asinsManuales ?? []),
     palabras,
     archivos: estudio.archivos,
     // Saving only the box (from «Tarifas FBA») is not giving your costs.
@@ -1010,7 +1090,7 @@ function ensamblar({ estudio, datos, amazon, listings: delCatalogo }: Entrada): 
 export async function estudioParaVista(id: string): Promise<EstudioParaVista | null> {
   const e = (await cargar()).get(id);
   if (!e) return null;
-  await prepararCambios([e]);
+  await Promise.all([prepararCambios([e]), completarFotos([e])]);
   return ensamblar(e);
 }
 
@@ -1189,10 +1269,11 @@ export async function xraysSecundariasDe(id: string) {
   const vistas = new Set<string>();
   const salida: { pais: CodigoPais; palabraClave: string; fecha: string; moneda: MonedaH10; busquedas: number | null; productos: number; facturacionTotal: number; enComunConLaPrincipal: number; top: CompetidorXray[] }[] = [];
   const subido = new Map(e.estudio.archivos.map((a) => [a.id, a.subidoEn]));
-  for (const [, d] of [...e.datos.entries()].sort((a, b) => (subido.get(b[0]) ?? "").localeCompare(subido.get(a[0]) ?? ""))) {
+  const secundario = new Set(e.estudio.archivos.filter((a) => a.secundaria).map((a) => a.id));
+  for (const [aid, d] of [...e.datos.entries()].sort((a, b) => (subido.get(b[0]) ?? "").localeCompare(subido.get(a[0]) ?? ""))) {
     const m = d.mercado;
     const principal = m && d.codigoPais ? principales.get(d.codigoPais) : undefined;
-    if (!m || !principal || !dentroDelAlcance(id, d.codigoPais) || sinAcentos(m.palabraClave) === sinAcentos(principal.palabraClave)) continue;
+    if (!m || !principal || !dentroDelAlcance(id, d.codigoPais) || (sinAcentos(m.palabraClave) === sinAcentos(principal.palabraClave) && !(secundario.has(aid) && !/\p{L}/u.test(m.palabraClave)))) continue;
     // The same search uploaded twice: its newest is enough.
     const clave = `${d.codigoPais}|${sinAcentos(m.palabraClave)}`;
     if (vistas.has(clave)) continue;
@@ -1208,7 +1289,7 @@ export async function xraysSecundariasDe(id: string) {
       productos: m.competidores.length,
       facturacionTotal: m.facturacionTotal,
       enComunConLaPrincipal: top.filter((c) => c.asin && topPrincipal.has(c.asin)).length,
-      top,
+      top: top.map((c) => ({ ...c, foto: undefined })),
     });
   }
   return salida;

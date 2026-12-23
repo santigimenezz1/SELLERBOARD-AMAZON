@@ -147,7 +147,7 @@ async function leerTanda(nombre: string, m: MercadoXray, top: CompetidorXray[]):
       asin: c.asin!,
       marca: f?.summaries?.[0]?.brand ?? c.marca,
       titulo: f?.summaries?.[0]?.itemName ?? c.titulo,
-      imagen: fotoPrincipal(f),
+      imagen: fotoPrincipal(f) ?? c.foto ?? null,
       precio: precios.get(c.asin!)?.precio ?? null,
       precioXray: c.precio || null,
       moneda: m.moneda,

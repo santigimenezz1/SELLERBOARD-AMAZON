@@ -298,7 +298,7 @@ function competidores(d: Datos, i: Record<string, unknown>) {
     moneda: m.moneda,
     total: orden.length,
     desde,
-    productos: orden.slice(desde, desde + entero(i.cuantos, 25, 50)).map((c, n) => ({ ...c, puesto: desde + n + 1 })),
+    productos: orden.slice(desde, desde + entero(i.cuantos, 25, 50)).map((c, n) => ({ ...c, foto: undefined, puesto: desde + n + 1 })),
   };
 }
 
@@ -347,7 +347,7 @@ async function verCompetidor(id: string, d: Datos, i: Record<string, unknown>) {
   return {
     pais,
     moneda: m.moneda,
-    competidor: { ...c, puesto: orden.indexOf(c) + 1, cuotaPais: total ? r1((c.facturacion / total) * 100) : 0, facturacionEur: Math.round(c.facturacion * cambioAEur(m)) },
+    competidor: { ...c, foto: undefined, puesto: orden.indexOf(c) + 1, cuotaPais: total ? r1((c.facturacion / total) * 100) : 0, facturacionEur: Math.round(c.facturacion * cambioAEur(m)) },
     temasHelium10: temas ? { quejas: temas.quejas.map((q) => ({ texto: q.texto, resenas: q.menciones })), elogios: temas.elogios.map((q) => ({ texto: q.texto, resenas: q.menciones })) } : null,
     resenasCompletas: { total: completas.length, porEstrellas: [1, 2, 3, 4, 5].map((e) => completas.filter((r) => r.estrellas === e).length) },
   };

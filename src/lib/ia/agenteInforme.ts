@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { limpiarEnv } from "@/lib/env";
-import { borradorInforme, estudioParaAgente, fijarAlcanceAgente, guardarBorradorInforme, guardarInforme, guardarProgresoInforme, progresoInforme } from "@/lib/datos/estudiosH10";
+import { borradorInforme, estudioParaAgente, fijarAlcanceAgente, zonaEstudio, guardarBorradorInforme, guardarInforme, guardarProgresoInforme, progresoInforme } from "@/lib/datos/estudiosH10";
 import { informeSimulado } from "@/lib/datos/h10InformeSimulado";
 import { resumirEstudio } from "@/lib/datos/h10Analisis";
 import type { CodigoPais } from "@/lib/datos/h10Tipos";
@@ -157,6 +157,18 @@ Reglas:
 - Concreto y accionable: nada que valga para cualquier producto.
 - Termina con «entregar_analisis», una sola vez, con tus «decisiones» en cifras (las mismas que en el texto): el código las compara con las de los demás especialistas y con la ficha.`;
 
+const NORMATIVA_EU = "la normativa de la UE y del Reino Unido que aplica (seguridad, contacto con alimentos, juguetes, eléctricos, etiquetado, GPSR, EPR…)";
+/** The same instructions for a United States study: its own market and rules, nothing of Europe. */
+async function paraZona(estudioId: string, texto: string): Promise<string> {
+  if ((await zonaEstudio(estudioId)) !== "US") return texto;
+  const usa = texto
+    .replace("Amazon Europa (FBA)", "Amazon Estados Unidos (FBA)")
+    .replace("con las tarifas FBA reales", "con la mediana de las tarifas FBA de los competidores del Xray")
+    .replace("de varios países y herramientas", "de Estados Unidos y herramientas")
+    .replace(NORMATIVA_EU, "la normativa de Estados Unidos que aplica (CPSC y CPSIA, FDA si toca alimentos, FCC en eléctricos, Proposition 65 de California, etiquetado y país de origen, aranceles de importación…)");
+  return `${usa}\n\nEste estudio es SOLO de Estados Unidos (amazon.com). No recomiendes ni compares países de Europa, ni apliques su IVA o su normativa. Los importes de la ficha y de la hoja de números están pasados a euros; el impuesto de venta va aparte del precio. Los textos del listing, en inglés de Estados Unidos.`;
+}
+
 /** `ronda`: market and product (1) decide country, price and product; keywords and listing (2) work from that. */
 type Especialista = { id: string; nombre: string; ronda: 1 | 2; herramientas: string[]; web: { busquedas: number; lecturas: number }; encargo: string };
 
@@ -263,7 +275,7 @@ const ESPECIALISTAS: Especialista[] = [
     ronda: 1,
     herramientas: ["quejas_por_estrellas", "buscar_resenas", "leer_resenas", "ver_competidor", "hoja_numeros"],
     web: { busquedas: 8, lecturas: 6 },
-    encargo: `Eres ingeniero de producto y experto en calidad para Amazon. Lee las reseñas de verdad (sobre todo las de 1–3 estrellas de los líderes, en su idioma) y lo que dicen en cada nota. Comprueba si cada queja importante sigue en las reseñas recientes (ordénalas por fecha) o ya está resuelta, y cuántas reseñas la dicen («buscar_resenas» cuenta por nota y por año). Investiga en internet cómo es el producto por dentro, qué piezas fallan y por qué, materiales y acabados, y la normativa de la UE y del Reino Unido que aplica (seguridad, contacto con alimentos, juguetes, eléctricos, etiquetado, GPSR, EPR…). Entrega: qué fabricar exactamente, las mejoras que atacan cada queja (con cuántas reseñas la sufren), el despiece con las piezas que se gastan, la especificación técnica, los certificados y lo que exigir a la fábrica (pruebas, tolerancias, muestras).`,
+    encargo: `Eres ingeniero de producto y experto en calidad para Amazon. Lee las reseñas de verdad (sobre todo las de 1–3 estrellas de los líderes, en su idioma) y lo que dicen en cada nota. Comprueba si cada queja importante sigue en las reseñas recientes (ordénalas por fecha) o ya está resuelta, y cuántas reseñas la dicen («buscar_resenas» cuenta por nota y por año). Investiga en internet cómo es el producto por dentro, qué piezas fallan y por qué, materiales y acabados, y ${NORMATIVA_EU}. Entrega: qué fabricar exactamente, las mejoras que atacan cada queja (con cuántas reseñas la sufren), el despiece con las piezas que se gastan, la especificación técnica, los certificados y lo que exigir a la fábrica (pruebas, tolerancias, muestras).`,
   },
   {
     id: "marketing",
@@ -823,7 +835,7 @@ async function responderComoEspecialista(e: Especialista, analisis: string, preg
   const entrega = await bucle({
     estado,
     quien: e.nombre,
-    modelo: modeloReal(modelo, `${COMUN}\n\n${e.encargo}`, [...herramientasDe(e.herramientas), RESPONDER], null, "medium"),
+    modelo: modeloReal(modelo, await paraZona(estado.estudioId, `${COMUN}\n\n${e.encargo}`), [...herramientasDe(e.herramientas), RESPONDER], null, "medium"),
     nombreModelo: modelo,
     primerMensaje: `${contexto}\n\nTu análisis fue:\n\n${analisis}\n\nLa directora te pregunta: ${pregunta}\n\nAquí no entregas un análisis: solo respondes. Si hace falta, compruébalo antes con las herramientas del estudio. Responde con «responder_directora».`,
     final: "responder_directora",
@@ -899,7 +911,7 @@ async function trabajar(estado: EstadoInforme) {
     const entrega = await bucle({
       estado,
       quien: e.nombre,
-      modelo: ensayo ? modeloEnsayo(guionEspecialista(e, principal)) : modeloReal(nombreModelo, `${COMUN}\n\n${e.encargo}`, [...herramientasDe(e.herramientas), ENTREGAR_ANALISIS], e.web, "high"),
+      modelo: ensayo ? modeloEnsayo(guionEspecialista(e, principal)) : modeloReal(nombreModelo, await paraZona(estado.estudioId, `${COMUN}\n\n${e.encargo}`), [...herramientasDe(e.herramientas), ENTREGAR_ANALISIS], e.web, "high"),
       nombreModelo,
       primerMensaje,
       final: "entregar_analisis",
@@ -1010,7 +1022,7 @@ async function trabajar(estado: EstadoInforme) {
           // Its date, mock flag and cost are ignored on hand-in, as from the model.
           async () => [{ nombre: "entregar_informe", input: informeEnsayo(estudio, palabras, ++entregasEnsayo) as unknown as Record<string, unknown> }],
         ])
-      : modeloReal(nombreDirector, DIRECTOR, [...HERRAMIENTAS, PREGUNTAR, ENTREGAR], null, "high"),
+      : modeloReal(nombreDirector, await paraZona(estado.estudioId, DIRECTOR), [...HERRAMIENTAS, PREGUNTAR, ENTREGAR], null, "high"),
     nombreModelo: nombreDirector,
     primerMensaje: `${contexto}\n\nAnálisis de los especialistas:\n\n${analisis
       .map((a) => `${conControl(a)}${a.fuentes.length ? `\n\nFuentes: ${a.fuentes.map((f) => `${f.titulo} (${f.url})`).join(" · ")}` : ""}`)
@@ -1124,7 +1136,7 @@ export async function probarEspecialista(estudioId: string, especialistaId: stri
   const entrega = await bucle({
     estado,
     quien: e.nombre,
-    modelo: modeloReal(modelo, `${COMUN}\n\n${e.encargo}`, [...herramientasDe(e.herramientas), ENTREGAR_ANALISIS], e.web, "high"),
+    modelo: modeloReal(modelo, await paraZona(estudioId, `${COMUN}\n\n${e.encargo}`), [...herramientasDe(e.herramientas), ENTREGAR_ANALISIS], e.web, "high"),
     nombreModelo: modelo,
     primerMensaje: `${contexto}\nHaz tu análisis.`,
     final: "entregar_analisis",

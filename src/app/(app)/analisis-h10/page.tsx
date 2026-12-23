@@ -25,6 +25,7 @@ export default async function AnalisisH10Page({ searchParams }: PageProps<"/anal
       nombre: e.nombre,
       descripcion: e.descripcion,
       ejemplo: !!e.ejemplo,
+      zona: e.zona ?? "EU",
       nota: r ? notaProducto(r, analizarResenas(e)).nota : null,
       paises: e.mercados.map((m) => m.codigoPais),
       mercadoEur: r ? r.mercadoTotalEur : null,
@@ -37,7 +38,7 @@ export default async function AnalisisH10Page({ searchParams }: PageProps<"/anal
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Análisis H10</h1>
-        <p className="mt-1 text-sm text-ink-400">Estudios de producto con los datos de Helium 10: qué país conviene, a qué precio y contra quién compites.</p>
+        <p className="mt-1 text-sm text-ink-400">Estudios de producto con los datos de Helium 10: a qué precio y contra quién compites. Europa y Estados Unidos van por separado.</p>
       </div>
       <ListaEstudios estudios={tarjetas} />
     </div>

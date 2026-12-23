@@ -90,7 +90,9 @@ export function PestanaListings({ estudio, palabras, conExtension = true }: { es
       <p className="w-fit rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs font-semibold text-warning">
         {reales
           ? `Fotos y textos reales de Amazon en ${reales} de ${lideres.length} · los fallos y aciertos aún son de ejemplo (salvo el título, las fotos usadas, los bullets, el A+ y el vídeo)`
-          : "Simulación · fotos genéricas y hallazgos de ejemplo; el título se analiza de verdad con las palabras clave del estudio"}
+          : lideres.some((x) => x.c.foto)
+            ? "Foto principal real de Amazon · los hallazgos son de ejemplo; el título se analiza de verdad con las palabras clave del estudio"
+            : "Simulación · fotos genéricas y hallazgos de ejemplo; el título se analiza de verdad con las palabras clave del estudio"}
       </p>
 
       {conExtension && <ConectarExtension />}
@@ -167,7 +169,7 @@ export function PestanaListings({ estudio, palabras, conExtension = true }: { es
                   </span>
                 </div>
                 <div className="relative">
-                  <FotoGenerica tono={i} url={a.real?.fotos[0]} />
+                  <FotoGenerica tono={i} url={a.real?.fotos[0] ?? c.foto} />
                   <span className="absolute top-2 left-2 flex size-7 items-center justify-center rounded-full bg-ink-950/85 text-xs font-bold text-ink-50">{i + 1}</span>
                   {/* Dark chip with the score's colour, readable on any photo. */}
                   <span className={`absolute top-2 right-2 rounded-full bg-ink-950/85 px-2 py-0.5 text-xs font-bold ${colorNota(a.nota).split(" ")[1]}`}>{a.nota.toLocaleString("es-ES")}</span>

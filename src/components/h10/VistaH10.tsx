@@ -8,7 +8,7 @@ import { PestanaDatos } from "./PestanaDatos";
 import { DatosAmazon } from "./DatosAmazon";
 import { TamanoMercado } from "./TamanoMercado";
 import { cajaCompleta, rentabilidadPais } from "@/lib/datos/h10Rentabilidad";
-import { conAmazon } from "@/lib/datos/h10Tipos";
+import { conAmazon, nombreZona, type ZonaH10 } from "@/lib/datos/h10Tipos";
 import type { ArchivoH10, CodigoPais, EstudioH10, MercadoXray, PalabrasMercado } from "@/lib/datos/h10Tipos";
 import { asinsParaCerebro, mismaBusqueda, xrayDesdeTitulos, xraySecundarias, analizarResenas, clasificarPalabra, cambioAEur, informeFinal, marcasDelEstudio, nombrePais, notaProducto, posicionesDeRivales, rangosDePrecio, resumirEstudio, type AnalisisMercado } from "@/lib/datos/h10Analisis";
 import { Bandera } from "@/components/Bandera";
@@ -29,6 +29,7 @@ import { useListingPropio } from "./ListingPropio";
 import { PestanaKits, type VentasMercado } from "./PestanaKits";
 import { PestanaTarifasFba } from "./PestanaTarifasFba";
 import { PrecioPorMercado } from "./PrecioPorMercado";
+import { CostesUsa } from "./CostesUsa";
 import { VistaCalculadora } from "@/components/calculadora/VistaCalculadora";
 import { ConversorDivisas, type Cambios } from "@/components/calculadora/ConversorDivisas";
 import type { AjustesCalc } from "@/lib/datos/calculadora";
@@ -124,6 +125,7 @@ export type ResumenEstudio = {
   nombre: string;
   descripcion: string;
   ejemplo: boolean;
+  zona: ZonaH10;
   /** The product's score (every country together); null without an Xray. */
   nota: number | null;
   paises: CodigoPais[];
@@ -136,13 +138,23 @@ export type ResumenEstudio = {
 export function ListaEstudios({ estudios }: { estudios: ResumenEstudio[] }) {
   const router = useRouter();
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {estudios.map((e) => (
-          <TarjetaEstudio key={e.id} e={e} />
-        ))}
-        <NuevoEstudio onCreado={(id) => router.push(enlaceEstudio(id))} />
-      </div>
+    <div className="flex flex-col gap-8">
+      {(["EU", "US"] as const).map((zona) => (
+        <section key={zona} className="flex flex-col gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-ink-100">
+            <Bandera codigo={zona} />
+            {nombreZona(zona)}
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {estudios
+              .filter((e) => e.zona === zona)
+              .map((e) => (
+                <TarjetaEstudio key={e.id} e={e} />
+              ))}
+            <NuevoEstudio zona={zona} onCreado={(id) => router.push(enlaceEstudio(id))} />
+          </div>
+        </section>
+      ))}
       {!estudios.length && <p className="text-sm text-ink-400">Aún no hay estudios. Crea uno por producto y sube sus archivos de Helium 10.</p>}
     </div>
   );
@@ -178,6 +190,8 @@ export function VistaH10({
   cambios?: Cambios;
 }) {
   const router = useRouter();
+  // A United States study stands alone: without what only exists for Europe (rate cards, calculator, own launches).
+  const usa = estudio.zona === "US";
   const abrir = abrirDesde(inicial?.pestana);
   const [elegida, setElegida] = useState<Pestana | undefined>(abrir?.[0]);
   const [subs, setSubs] = useState<Partial<Record<Pestana, string>>>(() => (abrir?.[1] ? { [abrir[0]]: abrir[1] } : {}));
@@ -189,7 +203,7 @@ export function VistaH10({
     if (sub) setSubs((x) => ({ ...x, [p]: sub }));
   };
   const resumen = estudio.mercados.length ? resumirEstudio(estudio) : null;
-  const paisInicial = resumen?.mejor.mercado.codigoPais ?? Object.keys(palabrasEstudio)[0] ?? "ES";
+  const paisInicial = resumen?.mejor.mercado.codigoPais ?? Object.keys(palabrasEstudio)[0] ?? (usa ? "US" : "ES");
   const datosAqui = estudio.ejemplo ? undefined : () => irA("datos");
   // The keywords taken to «Lanzamiento»: picked in «Palabras clave», ordered in «Lanzamiento».
   const lanzamiento = usePalabrasLanzamiento(estudio.id, estudio.palabrasLanzamiento ?? []);
@@ -204,8 +218,8 @@ export function VistaH10({
       ["kit", "Qué kit lanzar"],
       ["mejoras", "Mejoras"],
     ],
-    numeros: [["tarifas", "Tarifas FBA y rentabilidad"], ["precio", "Precio por mercado"], ...(ajustesCalc ? ([["calculadora", "Calculadora de Amazon"]] as [string, string][]) : []), ...(cambios ? ([["divisas", "Divisas"]] as [string, string][]) : [])],
-    lanzamiento: [["estrategia", "Estrategia y listing"], ...(!invitado ? ([["prediccion", "Predicción vs realidad"]] as [string, string][]) : [])],
+    numeros: [...((usa ? [["costes", "Tu caja y costes"]] : [["tarifas", "Tarifas FBA y rentabilidad"], ["precio", "Precio por mercado"]]) as [string, string][]), ...(ajustesCalc && !usa ? ([["calculadora", "Calculadora de Amazon"]] as [string, string][]) : []), ...(cambios ? ([["divisas", "Divisas"]] as [string, string][]) : [])],
+    lanzamiento: [["estrategia", "Estrategia y listing"], ...(!invitado && !usa ? ([["prediccion", "Predicción vs realidad"]] as [string, string][]) : [])],
     informe: [
       ["conclusiones", "Conclusiones"],
       ["agentes", "Equipo de agentes"],
@@ -224,6 +238,7 @@ export function VistaH10({
     <ProveedorPais value={paisCompartido}>
       <div className="flex flex-col gap-4">
         <CabeceraEstudio key={`cabecera-${estudio.id}`} estudio={estudio} onBorrado={() => router.push("/analisis-h10")} />
+        {!estudio.ejemplo && <CambioZona key={`zona-${estudio.id}`} estudio={estudio} />}
 
         {/* Tabs, in the order of the work; the files are a button at the end. */}
         <nav className="flex flex-wrap items-end gap-x-0.5 border-b border-white/[0.06]">
@@ -275,6 +290,7 @@ export function VistaH10({
           <PestanaDatos
             key={estudio.id}
             estudioId={estudio.id}
+            zona={estudio.zona ?? "EU"}
             archivos={archivosEstudio}
             costesPropios={costesPropios}
             cajaPropia={cajaCompleta(estudio.supuestos?.miCaja)}
@@ -337,7 +353,7 @@ export function VistaH10({
             <PestanaResenas key={estudio.id} estudio={estudio} />
           ) : (
             <SinDatos
-              texto="Graba las reseñas de los competidores con la extensión («Abrir en Amazon» en Listings → «Enviar a la app»), o sube en «Archivos» el «Review Analysis» de Helium 10: aquí verás de qué se quejan, qué valoran y qué mejorar."
+              texto={`${usa ? "Sube" : "Graba las reseñas de los competidores con la extensión («Abrir en Amazon» en Listings → «Enviar a la app»), o sube"} en «Archivos» el «Review Analysis» de Helium 10: aquí verás de qué se quejan, qué valoran y qué mejorar.`}
               onIrADatos={datosAqui}
             />
           ))}
@@ -357,10 +373,11 @@ export function VistaH10({
           </div>
         )}
 
+        {en("numeros", "costes") && <CostesUsa key={`costes-${estudio.id}`} estudio={estudio} palabras={palabrasEstudio.US} />}
         {en("numeros", "tarifas") && <PestanaTarifasFba key={`tarifas-${estudio.id}`} estudio={estudio} eurPorGbp={cambios?.GBP} />}
         {en("numeros", "precio") && <PrecioPorMercado key={`precio-${estudio.id}`} estudio={estudio} eurPorGbp={cambios?.GBP} onIrA={(p, x) => irA(p, x)} />}
         {/* Always mounted (hidden when not chosen): coming back to it keeps the product and figures typed. */}
-        {ajustesCalc && !estudio.ejemplo && (
+        {ajustesCalc && !estudio.ejemplo && !usa && (
           <div className={en("numeros", "calculadora") ? "" : "hidden"}>
             <VistaCalculadora key={`calc-${estudio.id}`} ajustesIniciales={ajustesCalc} demo={false} paisInicial={conAmazon(paisInicial) ? paisInicial : "ES"} cambios={cambios ?? { EUR: 1, USD: 0.86, GBP: 1.16 }} />
           </div>
@@ -405,6 +422,7 @@ type PasoEstudio = { texto: string; ayuda: string; hecho: boolean; pestana: Pest
 
 /** The steps of a study in order, each one done or not (for «Resumen» and the ✓ of the tabs). */
 function pasosEstudio(estudio: EstudioH10, palabras: Record<string, PalabrasMercado>): PasoEstudio[] {
+  const usa = estudio.zona === "US";
   const paises = estudio.mercados.map((m) => m.codigoPais);
   const sinGrafico = paises.filter((p) => !estudio.busquedas?.[p]);
   const kits = Object.values(estudio.kitsCompetidores?.porPais ?? {}).flat().length;
@@ -412,7 +430,7 @@ function pasosEstudio(estudio: EstudioH10, palabras: Record<string, PalabrasMerc
   const resenas = !!(estudio.resenasCompletas?.length || estudio.resenasH10?.length);
   const caja = cajaCompleta(estudio.supuestos?.miCaja);
   return [
-    { texto: "Xray de cada país", ayuda: paises.length ? `Tienes ${paises.join(", ")}` : "Sube el Xray de Helium 10 de al menos un país", hecho: paises.length > 0, pestana: "mercado" },
+    { texto: usa ? "Xray de Estados Unidos" : "Xray de cada país", ayuda: paises.length ? `Tienes ${paises.join(", ")}` : usa ? "Sube el Xray de Helium 10 de amazon.com" : "Sube el Xray de Helium 10 de al menos un país", hecho: paises.length > 0, pestana: "mercado" },
     {
       texto: "Gráfico de búsquedas de 3 años",
       ayuda: !paises.length ? "Después del Xray" : sinGrafico.length ? `Falta en ${sinGrafico.join(", ")}: sin él, el mercado de ese país sale solo del mes del Xray` : "En todos los países",
@@ -420,9 +438,9 @@ function pasosEstudio(estudio: EstudioH10, palabras: Record<string, PalabrasMerc
       pestana: "mercado",
     },
     { texto: "Palabras clave (Cerebro o Magnet)", ayuda: conPalabras.length ? `De ${conPalabras.join(", ")}` : "Sube el Cerebro de algún país", hecho: conPalabras.length > 0, pestana: "palabras" },
-    { texto: "Reseñas de la competencia", ayuda: resenas ? "Ya hay reseñas guardadas" : "Grábalas con la extensión desde Competencia → Listings", hecho: resenas, pestana: "competencia", sub: "resenas" },
+    { texto: "Reseñas de la competencia", ayuda: resenas ? "Ya hay reseñas guardadas" : usa ? "Sube el «Review Analysis» de Helium 10" : "Grábalas con la extensión desde Competencia → Listings", hecho: resenas, pestana: "competencia", sub: "resenas" },
     { texto: "Kits de la competencia analizados", ayuda: kits ? `${kits} listings analizados` : "En Competencia → Kits, pulsa «Analizar»", hecho: kits > 0, pestana: "producto", sub: "kit" },
-    { texto: "Tu caja (medidas y peso)", ayuda: caja ? "Guardada: ya puedes ver tarifas y rentabilidad" : "Ponla en Números → Tarifas FBA", hecho: caja, pestana: "numeros", sub: "tarifas" },
+    { texto: "Tu caja (medidas y peso)", ayuda: caja ? "Guardada: ya puedes ver tarifas y rentabilidad" : `Ponla en Números → ${usa ? "Tu caja y costes" : "Tarifas FBA"}`, hecho: caja, pestana: "numeros", sub: usa ? "costes" : "tarifas" },
     {
       texto: "Palabras elegidas para el lanzamiento",
       ayuda: estudio.palabrasLanzamiento?.length ? `${estudio.palabrasLanzamiento.length} palabras elegidas` : "Márcalas en Palabras clave",
@@ -553,7 +571,7 @@ function TarjetaEstudio({ e }: { e: ResumenEstudio }) {
 }
 
 /** «＋ Nuevo estudio»: a card that turns into the name form. */
-function NuevoEstudio({ onCreado }: { onCreado: (id: string) => void }) {
+function NuevoEstudio({ zona, onCreado }: { zona: ZonaH10; onCreado: (id: string) => void }) {
   const [abierto, setAbierto] = useState(false);
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
@@ -566,7 +584,7 @@ function NuevoEstudio({ onCreado }: { onCreado: (id: string) => void }) {
         className="flex min-h-48 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/[0.12] p-4 text-center text-sm text-ink-300 transition-colors hover:border-accent-500/50 hover:text-ink-100"
       >
         <span className="text-lg text-accent-400">＋</span>
-        Nuevo estudio
+        Nuevo estudio en {nombreZona(zona)}
         <span className="text-[11px] text-ink-500">Un producto que quieras analizar</span>
       </button>
     );
@@ -577,7 +595,7 @@ function NuevoEstudio({ onCreado }: { onCreado: (id: string) => void }) {
         setOcupado(true);
         setError(null);
         try {
-          const r = await fetch("/api/h10/estudios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre, descripcion }) });
+          const r = await fetch("/api/h10/estudios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre, descripcion, zona }) });
           const b = (await r.json().catch(() => ({}))) as { error?: string; id?: string };
           if (!r.ok || !b.id) throw new Error(b.error ?? `Error ${r.status}`);
           setAbierto(false);
@@ -605,6 +623,46 @@ function NuevoEstudio({ onCreado }: { onCreado: (id: string) => void }) {
         </button>
       </span>
     </form>
+  );
+}
+
+/** Europe | United States: the same product's two studies, each one on its own. */
+function CambioZona({ estudio }: { estudio: EstudioH10 }) {
+  const router = useRouter();
+  const [ocupado, setOcupado] = useState(false);
+  const [fallo, setFallo] = useState(false);
+  const aqui: ZonaH10 = estudio.zona ?? "EU";
+  const crear = async () => {
+    setOcupado(true);
+    setFallo(false);
+    const r = await fetch("/api/h10/estudios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ otraZonaDe: estudio.id }) }).catch(() => null);
+    const b = (await r?.json().catch(() => ({}))) as { id?: string } | undefined;
+    if (r?.ok && b?.id) return router.push(enlaceEstudio(b.id));
+    setOcupado(false);
+    setFallo(true);
+  };
+  const base = "inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm font-medium";
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="flex w-fit gap-1 rounded-xl border border-white/[0.08] bg-ink-900/60 p-1">
+        {(["EU", "US"] as const).map((z) =>
+          z === aqui ? (
+            <span key={z} aria-current="page" className={`${base} bg-accent-500/15 text-accent-200`}>
+              <Bandera codigo={z} /> {nombreZona(z)}
+            </span>
+          ) : estudio.pareja ? (
+            <Link key={z} href={enlaceEstudio(estudio.pareja)} className={`${base} text-ink-400 hover:bg-white/[0.04] hover:text-ink-100`}>
+              <Bandera codigo={z} /> {nombreZona(z)}
+            </Link>
+          ) : (
+            <button key={z} onClick={() => void crear()} disabled={ocupado} className={`${base} text-ink-400 hover:bg-white/[0.04] hover:text-ink-100 disabled:opacity-60`}>
+              {ocupado ? <Spinner tamano="sm" /> : <Bandera codigo={z} />} ＋ Crear en {nombreZona(z)}
+            </button>
+          ),
+        )}
+      </div>
+      {fallo && <span className="text-xs text-danger">No se pudo crear: comprueba la conexión y vuelve a intentarlo</span>}
+    </div>
   );
 }
 

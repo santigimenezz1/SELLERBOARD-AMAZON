@@ -15,6 +15,14 @@ export type PaisAmazon = Exclude<CodigoPais, "US">;
 export const PAISES_AMAZON: PaisAmazon[] = ["ES", "DE", "FR", "IT", "GB"];
 export const conAmazon = (v: unknown): v is PaisAmazon => typeof v === "string" && (PAISES_AMAZON as string[]).includes(v);
 export const SIN_AMAZON_USA = "La app no puede consultar Amazon Estados Unidos (su conexión es la de Europa): usa los archivos de Helium 10";
+/**
+ * A study is of one zone, never both: Europe (its five countries, compared together) or the United States, on its own.
+ * The same product can have one of each («pareja»), with nothing shared: files, costs, kits and report are its own.
+ */
+export type ZonaH10 = "EU" | "US";
+export const zonaDePais = (p: CodigoPais): ZonaH10 => (p === "US" ? "US" : "EU");
+export const paisesDeZona = (z: ZonaH10): CodigoPais[] => PAISES_H10.filter((p) => zonaDePais(p) === z);
+export const nombreZona = (z: ZonaH10) => (z === "US" ? "Estados Unidos" : "Europa");
 export type MonedaH10 = "EUR" | "GBP" | "USD";
 export const simboloMoneda = (m: string) => (m === "GBP" ? "£" : m === "USD" ? "$" : "€");
 /** The currency of a file's amounts: dollars in the US and only there, else what was read from it. */
@@ -40,6 +48,8 @@ export type CompetidorXray = {
   tarifaFba?: number | null;
   tamano?: string | null;
   peso?: string | null;
+  /** Main photo («Image URL»); undefined in Xrays read before the app took that column. */
+  foto?: string | null;
 };
 
 export type MercadoXray = {
@@ -67,6 +77,10 @@ export type EstudioH10 = {
   id: string;
   nombre: string;
   descripcion: string;
+  /** Europe when it isn't said (the sample ones). */
+  zona?: ZonaH10;
+  /** The same product's study in the other zone. */
+  pareja?: string;
   mercados: MercadoXray[];
   /** Amazon's revenue calculator read per country (the latest one). */
   calculadoras?: Partial<Record<CodigoPais, CalculadoraAmazon>>;
