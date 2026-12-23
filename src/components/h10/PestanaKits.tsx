@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { CodigoPais, EstudioH10, KitCompetidor, QuejasPorEstrellas } from "@/lib/datos/h10Tipos";
+import type { CodigoPais, EstudioH10, KitCompetidor, QuejasPorEstrellas, MonedaH10 } from "@/lib/datos/h10Tipos";
 import { claveCuantosListings, lideresListings, listingDe, TOP_LISTINGS } from "@/lib/datos/h10Listings";
 import { cambioAEur } from "@/lib/datos/h10Analisis";
 import { cantidadPrincipal, elementoPrincipal, grupoExtra, plural } from "@/lib/datos/h10Kits";
@@ -161,7 +161,7 @@ function QuejasListing({ estudioId, asin, r }: { estudioId: string; asin: string
 }
 
 /** A listing's sales in one marketplace (from that country's Xray): units and revenue a month, also in euros. */
-export type VentasMercado = { pais: CodigoPais; ventas: number | null; facturacion: number; moneda: "EUR" | "GBP"; eur: number };
+export type VentasMercado = { pais: CodigoPais; ventas: number | null; facturacion: number; moneda: MonedaH10; eur: number };
 
 /** A small button that copies the ASIN; «✓» for a moment once copied. */
 function CopiarAsin({ asin }: { asin: string }) {
@@ -183,12 +183,12 @@ function CopiarAsin({ asin }: { asin: string }) {
   );
 }
 
-/** An amount in euros; one in pounds goes in euros too, with the pounds in brackets: «29,98 € (£25,99)». */
-function Importe({ valor, moneda, tasa }: { valor: number; moneda: "EUR" | "GBP"; tasa: number }) {
-  if (moneda !== "GBP") return <>{formatMoneda(valor, "EUR")}</>;
+/** An amount in euros; one in pounds or dollars goes in euros too, with the original in brackets: «29,98 € (£25,99)». */
+function Importe({ valor, moneda, tasa }: { valor: number; moneda: MonedaH10; tasa: number }) {
+  if (moneda === "EUR") return <>{formatMoneda(valor, "EUR")}</>;
   return (
     <>
-      {formatMoneda(valor * tasa, "EUR")} <span className="text-[0.75em] font-normal text-ink-500">({formatMoneda(valor, "GBP")})</span>
+      {formatMoneda(valor * tasa, "EUR")} <span className="text-[0.75em] font-normal text-ink-500">({formatMoneda(valor, moneda)})</span>
     </>
   );
 }
@@ -345,13 +345,13 @@ function Tarjeta({
                 <strong className="tabular">{m.ventas !== null ? formatNumero(m.ventas) : "—"}</strong> uds
                 <span className="text-ink-500">
                   · {formatMoneda(m.eur, "EUR")}
-                  {m.moneda === "GBP" && <span className="text-[0.9em]"> ({formatMoneda(m.facturacion, "GBP")})</span>}
+                  {m.moneda !== "EUR" && <span className="text-[0.9em]"> ({formatMoneda(m.facturacion, m.moneda)})</span>}
                 </span>
               </span>
             ))}
             <span
               className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-success/10 px-2 py-0.5 text-success"
-              title="Suma de todos los países del estudio (libras pasadas a euros)"
+              title="Suma de todos los países del estudio (libras y dólares pasados a euros)"
             >
               Total: <strong className="tabular">{formatNumero(totalUds)}</strong> uds/mes ·{" "}
               <strong className="tabular">{formatMoneda(totalEur, "EUR")}</strong> al mes
@@ -669,7 +669,7 @@ export function PestanaKits({ estudio, ventasPorAsin }: { estudio: EstudioH10; v
         </div>
       ) : (
         <>
-          {!pais && <p className="text-xs text-ink-500">Todos los países juntos, ordenados por facturación al mes (en euros), como en «Listings». Los importes en libras van en euros, con las libras entre paréntesis.</p>}
+          {!pais && <p className="text-xs text-ink-500">Todos los países juntos, ordenados por facturación al mes (en euros), como en «Listings». Los importes en libras o dólares van en euros, con el original entre paréntesis.</p>}
           <ol className="flex flex-col gap-2">
             {vista.map(({ k, pais: p, puesto }) => (
               <Tarjeta

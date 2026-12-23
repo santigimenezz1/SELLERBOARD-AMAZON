@@ -5,7 +5,8 @@ import { limpiarEnv } from "@/lib/env";
 import { estudioParaAgente, guardarKitsCompetidores } from "@/lib/datos/estudiosH10";
 import { fichasCatalogo, preciosCompetidores, type ItemCatalogoCompleto } from "@/lib/amazon/apis";
 import { nombrePais } from "@/lib/datos/h10Analisis";
-import type { CodigoPais, CompetidorXray, ElementoKit, KitCompetidor, KitsCompetidores, MercadoXray } from "@/lib/datos/h10Tipos";
+import { conAmazon } from "@/lib/datos/h10Tipos";
+import type { CodigoPais, CompetidorXray, ElementoKit, KitCompetidor, KitsCompetidores, MercadoXray, PaisAmazon } from "@/lib/datos/h10Tipos";
 
 /*
  * «Kits competidores»: the 20 best sellers of each country of a study (by the Xray's monthly sales), with their
@@ -15,7 +16,7 @@ import type { CodigoPais, CompetidorXray, ElementoKit, KitCompetidor, KitsCompet
 
 const MODELO = "claude-sonnet-5-5";
 const POR_PAIS = 20;
-const MARKETPLACE: Record<CodigoPais, string> = { ES: "A1RKKUPIHCS9HS", DE: "A1PA6795UKMFR9", FR: "A13V1IB3VIYZZH", IT: "APJ6JRA9NG5V4", GB: "A1F83G8C2ARO7P" };
+const MARKETPLACE: Record<PaisAmazon, string> = { ES: "A1RKKUPIHCS9HS", DE: "A1PA6795UKMFR9", FR: "A13V1IB3VIYZZH", IT: "APJ6JRA9NG5V4", GB: "A1F83G8C2ARO7P" };
 const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const ESQUEMA = {
@@ -129,10 +130,12 @@ export async function analizarKitsCompetidores(id: string, pares: { pais: Codigo
 /** One batch of a country's listings: their catalog listing, today's price and what their kit includes. */
 async function leerTanda(nombre: string, m: MercadoXray, top: CompetidorXray[]): Promise<KitCompetidor[]> {
   const asins = top.map((c) => c.asin!);
-  const fichas = new Map((await fichasCatalogo(asins, MARKETPLACE[m.codigoPais])).map((f) => [f.asin, f]));
-  await pausa(1200);
-  const precios = await preciosCompetidores(asins, MARKETPLACE[m.codigoPais]).catch(() => new Map<string, { precio: number | null }>());
-  await pausa(1200);
+  // Amazon US can't be asked: its kits are read from the Xray's titles, with the Xray's price.
+  const mk = conAmazon(m.codigoPais) ? MARKETPLACE[m.codigoPais] : null;
+  const fichas = new Map((mk ? await fichasCatalogo(asins, mk) : []).map((f) => [f.asin, f]));
+  if (mk) await pausa(1200);
+  const precios = mk ? await preciosCompetidores(asins, mk).catch(() => new Map<string, { precio: number | null }>()) : new Map<string, { precio: number | null }>();
+  if (mk) await pausa(1200);
   const kits = await leerKits(
     `${nombre} (${nombrePais(m.codigoPais)})`,
     top.map((c) => ({ asin: c.asin!, titulo: fichas.get(c.asin!)?.summaries?.[0]?.itemName ?? c.titulo, bullets: bulletsDe(fichas.get(c.asin!)) })),

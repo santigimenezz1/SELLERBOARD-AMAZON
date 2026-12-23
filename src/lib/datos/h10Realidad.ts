@@ -5,7 +5,7 @@ import { idUltimaSync } from "./panel";
 import { esVentaAmazon } from "./tipos";
 import { estudioParaAgente, mkDe } from "./estudiosH10";
 import { hojaNumeros } from "@/lib/ia/hojaNumeros";
-import { SUPUESTOS_INICIALES, type LanzamientoPropio } from "./h10Tipos";
+import { SUPUESTOS_INICIALES, type LanzamientoPropio, conAmazon } from "./h10Tipos";
 
 /*
  * Forecast against reality: once the owner launches the product of a study, what the report said (sales a month,
@@ -29,7 +29,7 @@ export type RealidadLanzamiento = {
 export async function realidadLanzamiento(id: string): Promise<RealidadLanzamiento | null> {
   const { estudio, costesPropios } = await estudioParaAgente(id);
   const l = estudio.lanzamiento;
-  if (!l) return null;
+  if (!l || !conAmazon(l.codigoPais)) return null;
   await asegurarAlmacen(await idUltimaSync());
   const mk = mkDe(l.codigoPais);
   const desde = Date.parse(`${l.desde}T00:00:00Z`);

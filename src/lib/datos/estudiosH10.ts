@@ -27,7 +27,13 @@ import {
   type FichaAmazon,
   type PuntoSeguimiento,
   type SeguimientoAmazon,
-  PAISES_H10,
+  conAmazon,
+  monedaDelPais,
+  PAISES_AMAZON,
+  SIN_AMAZON_USA,
+  simboloMoneda,
+  type MonedaH10,
+  type PaisAmazon,
   type MercadoXray,
   type HistorialBusquedas,
   type ResenasAgrupadas,
@@ -161,27 +167,36 @@ async function cargar(): Promise<Map<string, Entrada>> {
   return mapa;
 }
 
-// ---------- Pounds to euros ----------
+// ---------- Pounds and dollars to euros ----------
 
-/** ECB euros per pound by day, for the pound Xrays (each day asked once), and the latest one known. */
-const gc = globalThis as unknown as { __cambiosGbp?: Map<string, number>; __gbpUltimo?: number };
-const cambiosGbp = () => (gc.__cambiosGbp ??= new Map());
+/** ECB euros per pound or dollar by day («GBP|2026-12-01»), for the Xrays not in euros (each day asked once), and the latest pound known. */
+const gc = globalThis as unknown as { __cambiosH10?: Map<string, number>; __gbpUltimo?: number };
+const cambiosH10 = () => (gc.__cambiosH10 ??= new Map());
+const claveCambio = (m: MercadoXray) => (m.moneda !== "EUR" && /^\d{4}-\d{2}-\d{2}/.test(m.fecha) ? `${m.moneda}|${m.fecha.slice(0, 10)}` : null);
 /** The latest ECB pound rate known (for prices with no Xray of their own), the fixed one until then. */
 const gbpActual = () => gc.__gbpUltimo ?? EUR_POR_GBP;
 
-/** Gets the ECB rate of every pound Xray's day not known yet (before putting studies together, which is sync). */
+/** Gets the ECB rate of every pound or dollar Xray's day not known yet (before putting studies together, which is sync). */
 async function prepararCambios(entradas: Iterable<Entrada>): Promise<void> {
-  const dias = new Set<string>();
-  for (const e of entradas) for (const d of e.datos.values()) if (d.mercado?.moneda === "GBP" && /^\d{4}-\d{2}-\d{2}/.test(d.mercado.fecha)) dias.add(d.mercado.fecha.slice(0, 10));
-  const faltan = [...dias].filter((dia) => !cambiosGbp().has(dia));
-  await Promise.all(faltan.map(async (dia) => cambiosGbp().set(dia, await eurPorUnidad("GBP", new Date(`${dia}T12:00:00Z`)))).map((p) => p.catch(() => {})));
-  const ultimo = [...cambiosGbp().keys()].sort().at(-1);
-  if (ultimo) gc.__gbpUltimo = cambiosGbp().get(ultimo);
+  const claves = new Set<string>();
+  for (const e of entradas)
+    for (const d of e.datos.values()) {
+      const clave = d.mercado && claveCambio(d.mercado);
+      if (clave) claves.add(clave);
+    }
+  const pedir = async (clave: string) => {
+    const [moneda, dia] = clave.split("|");
+    cambiosH10().set(clave, await eurPorUnidad(moneda, new Date(`${dia}T12:00:00Z`)));
+  };
+  await Promise.all([...claves].filter((c) => !cambiosH10().has(c)).map((c) => pedir(c).catch(() => {})));
+  const ultimo = [...cambiosH10().keys()].filter((c) => c.startsWith("GBP|")).sort().at(-1);
+  if (ultimo) gc.__gbpUltimo = cambiosH10().get(ultimo);
 }
-/** A pound market with the ECB rate of its Xray's day, when known. */
+/** A pound or dollar market with the ECB rate of its Xray's day, when known. */
 const conCambio = (m: MercadoXray): MercadoXray => {
-  const tasa = m.moneda === "GBP" ? cambiosGbp().get(m.fecha.slice(0, 10)) : undefined;
-  return tasa ? { ...m, eurPorGbp: Math.round(tasa * 10000) / 10000 } : m;
+  const clave = claveCambio(m);
+  const tasa = clave ? cambiosH10().get(clave) : undefined;
+  return tasa ? { ...m, eurPorUnidad: Math.round(tasa * 10000) / 10000 } : m;
 };
 
 async function entrada(id: string): Promise<Entrada> {
@@ -316,7 +331,7 @@ function leerLanzamiento(v: unknown): LanzamientoPropio | undefined {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const asin = typeof o.asin === "string" ? o.asin.trim().toUpperCase() : "";
   if (!esAsin(asin)) throw new Error("Un ASIN tiene 10 letras o números (por ejemplo B0DS9VCV6L)");
-  if (!esCodigoPais(o.codigoPais)) throw new Error("Elige el país");
+  if (!conAmazon(o.codigoPais)) throw new Error("Elige el país");
   if (typeof o.desde !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(o.desde)) throw new Error("Pon la fecha de lanzamiento");
   return { asin, codigoPais: o.codigoPais, desde: o.desde };
 }
@@ -372,7 +387,7 @@ function leerListingPropio(v: unknown): Partial<Record<CodigoPais, ListingPropio
 }
 
 /** «ES|B0DS9VCV6L»: a listing of the study in one country. */
-const esClaveListing = (v: unknown): v is string => typeof v === "string" && /^(ES|DE|FR|IT|GB)\|[A-Z0-9]{10}$/.test(v);
+const esClaveListing = (v: unknown): v is string => typeof v === "string" && /^(ES|DE|FR|IT|GB|US)\|[A-Z0-9]{10}$/.test(v);
 
 /**
  * Changes a study. `quitarListing` («ES|B0…») takes a listing out of the «Listings» top 10 (kept per study);
@@ -430,7 +445,7 @@ function mercadoDesdeCaptura(c: CapturaLeida, codigoPais: CodigoPais, fecha: str
   const k = c.cabecera;
   return {
     codigoPais,
-    moneda: c.moneda,
+    moneda: monedaDelPais(codigoPais, c.moneda),
     palabraClave: c.palabraClave || "—",
     fecha,
     busquedas: k.busquedas,
@@ -480,6 +495,7 @@ function paisDelNombre(nombre: string): CodigoPais | null {
     ["FR", ["francia", "france", "frankreich"]],
     ["IT", ["italia", "italy", "italie", "italien"]],
     ["GB", ["reino unido", "united kingdom", "inglaterra", "england", "uk"]],
+    ["US", ["estados unidos", "united states", "usa", "eeuu", "ee uu"]],
   ];
   for (const [pais, palabras] of nombres) if (palabras.some((p) => frase.includes(` ${p} `))) return pais;
   const codigos: Record<string, CodigoPais> = { es: "ES", fr: "FR", gb: "GB" };
@@ -580,7 +596,7 @@ async function procesar(archivo: File, datos: Buffer, pista: Pista, fecha: strin
       const r = await reconocerCsv(archivo.name, filas, pista);
       if (r.herramienta === "xray") {
         if (!r.codigoPais) return sinPais("xray");
-        const mercado = mercadoDesdeCsv(filas, r.xray, { codigoPais: r.codigoPais, moneda: r.moneda, palabraClave: pista.palabraClave || r.palabraClave || "—", fecha });
+        const mercado = mercadoDesdeCsv(filas, r.xray, { codigoPais: r.codigoPais, moneda: monedaDelPais(r.codigoPais, r.moneda), palabraClave: pista.palabraClave || r.palabraClave || "—", fecha });
         return {
           meta: { herramienta: "xray", codigoPais: r.codigoPais, estado: "procesado", palabraClave: mercado.palabraClave, resumen: `Xray · ${r.codigoPais} · ${mercado.palabraClave} · ${mercado.asins} productos` },
           datos: { herramienta: "xray", codigoPais: r.codigoPais, mercado },
@@ -604,9 +620,9 @@ async function procesar(archivo: File, datos: Buffer, pista: Pista, fecha: strin
         if (!esImagen(tipo)) return guardado("calculadora", pista.codigoPais, "Calculadora Amazon (PDF: súbela como captura para leerla)");
         const k = await leerCalculadora(datos, tipo, archivo.name, pista);
         if (!k.codigoPais) return sinPais("calculadora");
-        const leida: CalculadoraAmazon = { ...k, codigoPais: k.codigoPais, fecha };
+        const leida: CalculadoraAmazon = { ...k, codigoPais: k.codigoPais, moneda: monedaDelPais(k.codigoPais, k.moneda), fecha };
         return {
-          meta: { herramienta: "calculadora" as const, codigoPais: k.codigoPais, estado: "procesado" as const, resumen: `Calculadora Amazon · ${k.codigoPais} · ${k.asin || k.producto.slice(0, 40)} · ${k.precio} ${k.moneda === "GBP" ? "£" : "€"}` },
+          meta: { herramienta: "calculadora" as const, codigoPais: k.codigoPais, estado: "procesado" as const, resumen: `Calculadora Amazon · ${k.codigoPais} · ${k.asin || k.producto.slice(0, 40)} · ${k.precio} ${simboloMoneda(leida.moneda)}` },
           datos: { herramienta: "calculadora" as const, codigoPais: k.codigoPais, calculadora: leida },
         };
       };
@@ -753,6 +769,8 @@ export async function portadasEstudios(): Promise<Record<string, string | null>>
     const { mercados } = ensamblar(e).estudio;
     const lider = mercados
       .flatMap((m) => m.competidores.filter((c) => c.asin && esAsin(c.asin)).map((c) => ({ asin: c.asin!, pais: m.codigoPais, eur: c.facturacion * cambioAEur(m) })))
+      // A US leader only when its photo is already stored: Amazon can't be asked for it.
+      .filter((x) => conAmazon(x.pais) || e.listings.get(`${x.pais}|${x.asin}`)?.fotos[0])
       .sort((a, b) => b.eur - a.eur)[0];
     if (!lider) {
       portadas[id] = null;
@@ -771,7 +789,7 @@ export async function portadasEstudios(): Promise<Record<string, string | null>>
       portadas[id] = guardada?.url ?? null;
       continue;
     }
-    const url = delListing ?? (await imagenesCatalogo([lider.asin], mkDe(lider.pais)).catch(() => []))[0]?.imagen ?? null;
+    const url = delListing ?? (conAmazon(lider.pais) ? ((await imagenesCatalogo([lider.asin], mkDe(lider.pais)).catch(() => []))[0]?.imagen ?? null) : null);
     if (!url) sinPortada().set(clave, Date.now());
     portadas[id] = url ?? guardada?.url ?? null;
     if (url) {
@@ -1169,7 +1187,7 @@ export async function xraysSecundariasDe(id: string) {
   await prepararCambios([e]);
   const principales = new Map(ensamblar(e).estudio.mercados.map((m) => [m.codigoPais, m]));
   const vistas = new Set<string>();
-  const salida: { pais: CodigoPais; palabraClave: string; fecha: string; moneda: "EUR" | "GBP"; busquedas: number | null; productos: number; facturacionTotal: number; enComunConLaPrincipal: number; top: CompetidorXray[] }[] = [];
+  const salida: { pais: CodigoPais; palabraClave: string; fecha: string; moneda: MonedaH10; busquedas: number | null; productos: number; facturacionTotal: number; enComunConLaPrincipal: number; top: CompetidorXray[] }[] = [];
   const subido = new Map(e.estudio.archivos.map((a) => [a.id, a.subidoEn]));
   for (const [, d] of [...e.datos.entries()].sort((a, b) => (subido.get(b[0]) ?? "").localeCompare(subido.get(a[0]) ?? ""))) {
     const m = d.mercado;
@@ -1410,18 +1428,20 @@ const COMPETIDORES_POR_PAIS = 5;
 const PUNTOS_GUARDADOS = 730;
 const PUNTOS_EN_PAGINA = 120;
 const idAmazon = (pais: string, asin: string) => `${pais}_${asin}`;
-/** The Amazon marketplace id of a study country. */
-export const mkDe = (pais: CodigoPais) => Object.entries(MARKETPLACES).find(([, c]) => c === pais)![0];
-const MARKETPLACES: Record<string, CodigoPais> = { A1RKKUPIHCS9HS: "ES", A1PA6795UKMFR9: "DE", A13V1IB3VIYZZH: "FR", APJ6JRA9NG5V4: "IT", A1F83G8C2ARO7P: "GB" };
+/** The Amazon marketplace id of a study country (one the app can ask about). */
+export const mkDe = (pais: PaisAmazon) => Object.entries(MARKETPLACES).find(([, c]) => c === pais)![0];
+const MARKETPLACES: Record<string, PaisAmazon> = { A1RKKUPIHCS9HS: "ES", A1PA6795UKMFR9: "DE", A13V1IB3VIYZZH: "FR", APJ6JRA9NG5V4: "IT", A1F83G8C2ARO7P: "GB" };
 const esAsin = (v: unknown): v is string => typeof v === "string" && /^[A-Z0-9]{10}$/.test(v);
 
 /** What the button fetches: each country's top Xray competitors with an ASIN (CSV exports carry it), plus the hand-added ASINs in every country. */
-function paresAmazon(mercados: MercadoXray[], manuales: string[]): { asin: string; codigoPais: CodigoPais }[] {
-  const pares = new Map<string, { asin: string; codigoPais: CodigoPais }>();
-  for (const m of mercados)
-    for (const c of [...m.competidores].filter((x) => esAsin(x.asin)).sort((a, b) => b.facturacion - a.facturacion).slice(0, COMPETIDORES_POR_PAIS))
-      pares.set(`${m.codigoPais}|${c.asin}`, { asin: c.asin!, codigoPais: m.codigoPais });
-  for (const asin of manuales) for (const p of PAISES_H10) pares.set(`${p}|${asin}`, { asin, codigoPais: p });
+function paresAmazon(mercados: MercadoXray[], manuales: string[]): { asin: string; codigoPais: PaisAmazon }[] {
+  const pares = new Map<string, { asin: string; codigoPais: PaisAmazon }>();
+  for (const { codigoPais, competidores } of mercados) {
+    if (!conAmazon(codigoPais)) continue;
+    for (const c of [...competidores].filter((x) => esAsin(x.asin)).sort((a, b) => b.facturacion - a.facturacion).slice(0, COMPETIDORES_POR_PAIS))
+      pares.set(`${codigoPais}|${c.asin}`, { asin: c.asin!, codigoPais });
+  }
+  for (const asin of manuales) for (const p of PAISES_AMAZON) pares.set(`${p}|${asin}`, { asin, codigoPais: p });
   return [...pares.values()];
 }
 
@@ -1461,6 +1481,7 @@ function precioParaTarifas(e: Entrada, pais: CodigoPais, asin: string, moneda: "
 export async function traerCompetidorAmazon(id: string, asin: unknown, pais: unknown): Promise<FichaAmazon> {
   if (!esAsin(asin)) throw new Error("ASIN no válido");
   if (!esCodigoPais(pais)) throw new Error("País no válido");
+  if (!conAmazon(pais)) throw new Error(SIN_AMAZON_USA);
   const e = await entrada(id);
   const mk = mkDe(pais);
   const moneda = marketplaceConocido(mk)?.moneda === "GBP" ? "GBP" : "EUR";
@@ -1530,7 +1551,7 @@ export async function asinManual(id: string, asin: unknown, accion: "agregar" | 
 const LISTINGS_POR_PAIS = 5;
 /** ASINs asked to find them: enough to skip the variations of the same family. */
 const CANDIDATOS = 15;
-const IDIOMA: Record<CodigoPais, string> = { ES: "es", DE: "de", FR: "fr", IT: "it", GB: "en" };
+const IDIOMA: Record<PaisAmazon, string> = { ES: "es", DE: "de", FR: "fr", IT: "it", GB: "en" };
 
 /**
  * The leaders' listings of one country from Amazon's catalog: title, bullets, description, photos, features and
@@ -1539,6 +1560,7 @@ const IDIOMA: Record<CodigoPais, string> = { ES: "es", DE: "de", FR: "fr", IT: "
  */
 export async function cargarListingsAmazon(id: string, pais: unknown): Promise<ListingAmazon[]> {
   if (!esCodigoPais(pais)) throw new Error("País no válido");
+  if (!conAmazon(pais)) throw new Error(SIN_AMAZON_USA);
   const e = await entrada(id);
   const m = ensamblar(e).estudio.mercados.find((x) => x.codigoPais === pais);
   if (!m) throw new Error(`Falta el Xray de ${nombrePais(pais)}`);
@@ -1665,6 +1687,7 @@ export function lanzarSeguimientoH10(): void {
         const porPais = new Map<CodigoPais, SeguimientoAmazon[]>();
         for (const v of e.amazon.values()) if (!v.ficha.error?.startsWith("No se vende") && v.puntos.at(-1)?.dia !== hoy) porPais.set(v.ficha.codigoPais, [...(porPais.get(v.ficha.codigoPais) ?? []), v]);
         for (const [pais, lista] of porPais) {
+          if (!conAmazon(pais)) continue;
           const mk = mkDe(pais);
           for (let i = 0; i < lista.length; i += 20) {
             const tanda = lista.slice(i, i + 20);

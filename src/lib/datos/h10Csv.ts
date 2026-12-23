@@ -1,4 +1,4 @@
-import type { CodigoPais, CompetidorXray, MercadoXray, ResenaCompleta } from "./h10Tipos";
+import type { CodigoPais, CompetidorXray, MercadoXray, ResenaCompleta, MonedaH10 } from "./h10Tipos";
 
 /** Most reviews kept per file, and the characters of text in all (a stored document can't pass 1 MB). */
 const MAX_RESENAS = 3000;
@@ -228,7 +228,7 @@ const columna = (cabecera: string[], nombre: string | null) => (nombre ? cabecer
 const redondear = (v: number) => Math.round(v * 100) / 100;
 
 /** An Xray export → the market of that keyword in that country, worked out like the Xray header does. */
-export function mercadoDesdeCsv(filas: string[][], mapa: MapaXray, info: { codigoPais: CodigoPais; moneda: "EUR" | "GBP"; palabraClave: string; fecha: string }): MercadoXray {
+export function mercadoDesdeCsv(filas: string[][], mapa: MapaXray, info: { codigoPais: CodigoPais; moneda: MonedaH10; palabraClave: string; fecha: string }): MercadoXray {
   const [cab, ...datos] = filas;
   const i = Object.fromEntries(Object.entries(mapa).map(([k, v]) => [k, columna(cab, v as string | null)])) as Record<keyof MapaXray, number>;
   const txt = (f: string[], k: keyof MapaXray) => (i[k] >= 0 ? (f[i[k]] ?? "").trim() : "");

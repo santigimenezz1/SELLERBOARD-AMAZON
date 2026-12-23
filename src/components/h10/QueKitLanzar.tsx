@@ -246,7 +246,7 @@ export function QueKitLanzar({ estudio, onIrAKits }: { estudio: EstudioH10; onIr
       </Tarjeta>
 
       <p className="text-[11px] leading-relaxed text-ink-500">
-        Cifras del mes de cada Xray (libras pasadas a euros): sirven para comparar tamaños entre sí, no como facturación del año. No se cuentan
+        Cifras del mes de cada Xray (libras y dólares pasados a euros): sirven para comparar tamaños entre sí, no como facturación del año. No se cuentan
         {r.pendientes ? ` ${r.pendientes} listings pendientes de analizar,` : ""} {r.otros} de otro producto ni {r.sinCantidad} que no dicen cuántos {plural(r.principal)} traen.
       </p>
     </div>

@@ -1,4 +1,5 @@
 import { analizarResenas, marcasDelEstudio, nombrePais, resumirEstudio } from "./h10Analisis";
+import { simboloMoneda } from "./h10Tipos";
 import type { BloqueInforme, EstudioH10, InformeEstrategico, PalabrasMercado, SeccionInforme } from "./h10Tipos";
 
 /*
@@ -25,7 +26,7 @@ function seccionPalabras(e: EstudioH10, palabras: Record<string, PalabrasMercado
   const pujaAlta = pujas[Math.floor(pujas.length * 0.75)] ?? Infinity;
   const pujaMedia = pujas.length ? pujas.reduce((t, x) => t + x, 0) / pujas.length : null;
   const moneda = e.mercados.find((m) => m.codigoPais === pais)?.moneda ?? "EUR";
-  const simbolo = moneda === "GBP" ? "£" : "€";
+  const simbolo = simboloMoneda(moneda);
   const dinero = (n: number) => `${n.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${simbolo}`;
 
   // Advantage: searches against how many titles carry it and the sales needed to rank. The best of the niche (not a

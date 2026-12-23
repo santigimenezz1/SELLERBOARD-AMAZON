@@ -8,6 +8,7 @@ import { PestanaDatos } from "./PestanaDatos";
 import { DatosAmazon } from "./DatosAmazon";
 import { TamanoMercado } from "./TamanoMercado";
 import { cajaCompleta, rentabilidadPais } from "@/lib/datos/h10Rentabilidad";
+import { conAmazon } from "@/lib/datos/h10Tipos";
 import type { ArchivoH10, CodigoPais, EstudioH10, MercadoXray, PalabrasMercado } from "@/lib/datos/h10Tipos";
 import { asinsParaCerebro, mismaBusqueda, xrayDesdeTitulos, xraySecundarias, analizarResenas, clasificarPalabra, cambioAEur, informeFinal, marcasDelEstudio, nombrePais, notaProducto, posicionesDeRivales, rangosDePrecio, resumirEstudio, type AnalisisMercado } from "@/lib/datos/h10Analisis";
 import { Bandera } from "@/components/Bandera";
@@ -278,7 +279,7 @@ export function VistaH10({
             costesPropios={costesPropios}
             cajaPropia={cajaCompleta(estudio.supuestos?.miCaja)}
             tarifasAuto={[...new Set((estudio.amazon ?? []).filter((v) => v.ficha.tarifaFba !== null).map((v) => v.ficha.codigoPais))]}
-            paisesXray={estudio.mercados.map((m) => m.codigoPais)}
+            paisesXray={estudio.mercados.map((m) => m.codigoPais).filter(conAmazon)}
             // The 10 strongest ASINs of each country's Xray, to copy into Cerebro.
             asinsCerebro={Object.fromEntries(estudio.mercados.map((m) => [m.codigoPais, asinsParaCerebro(m)]))}
             // The searches worth a secondary Xray in each country: from its Cerebro (with their searches) or, without
@@ -361,7 +362,7 @@ export function VistaH10({
         {/* Always mounted (hidden when not chosen): coming back to it keeps the product and figures typed. */}
         {ajustesCalc && !estudio.ejemplo && (
           <div className={en("numeros", "calculadora") ? "" : "hidden"}>
-            <VistaCalculadora key={`calc-${estudio.id}`} ajustesIniciales={ajustesCalc} demo={false} paisInicial={paisInicial as CodigoPais} cambios={cambios ?? { EUR: 1, USD: 0.86, GBP: 1.16 }} />
+            <VistaCalculadora key={`calc-${estudio.id}`} ajustesIniciales={ajustesCalc} demo={false} paisInicial={conAmazon(paisInicial) ? paisInicial : "ES"} cambios={cambios ?? { EUR: 1, USD: 0.86, GBP: 1.16 }} />
           </div>
         )}
         {en("numeros", "divisas") && cambios && (

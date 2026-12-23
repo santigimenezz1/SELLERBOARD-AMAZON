@@ -3,7 +3,7 @@ import "server-only";
 import { adminDb } from "@/lib/firebase/admin";
 import { buscarCatalogo, ofertasCompetidor, type ItemCatalogoCompleto } from "@/lib/amazon/apis";
 import { contarEscrituras, contarLecturas } from "./consumo";
-import type { CodigoPais } from "./h10Tipos";
+import type { PaisAmazon } from "./h10Tipos";
 
 /*
  * «Calculadora»: Amazon's revenue calculator, rebuilt. A product of the catalog (by ASIN, EAN/UPC or words) with what
@@ -11,7 +11,7 @@ import type { CodigoPais } from "./h10Tipos";
  * country and season, and the digital services tax on the referral fee. One doc, `config/calculadora`.
  */
 
-export const MERCADOS_CALC: Record<CodigoPais, { id: string; moneda: "EUR" | "GBP" }> = {
+export const MERCADOS_CALC: Record<PaisAmazon, { id: string; moneda: "EUR" | "GBP" }> = {
   ES: { id: "A1RKKUPIHCS9HS", moneda: "EUR" },
   DE: { id: "A1PA6795UKMFR9", moneda: "EUR" },
   FR: { id: "A13V1IB3VIYZZH", moneda: "EUR" },
@@ -38,8 +38,8 @@ export type OfertaCalc = { precio: number | null; moneda: string; ofertas: numbe
  * country's currency, for a standard-size product (`almacenamiento`: up to 45 × 34 × 26 cm and 12 kg) and a bigger
  * one (`almacenamientoGrande`). Digital services: % charged on the referral fee.
  */
-type PorTemporada = Record<CodigoPais, { baja: number; alta: number }>;
-export type AjustesCalc = { almacenamiento: PorTemporada; almacenamientoGrande: PorTemporada; serviciosDigitales: Record<CodigoPais, number> };
+type PorTemporada = Record<PaisAmazon, { baja: number; alta: number }>;
+export type AjustesCalc = { almacenamiento: PorTemporada; almacenamientoGrande: PorTemporada; serviciosDigitales: Record<PaisAmazon, number> };
 
 /**
  * Storage calibrated with Amazon's own calculator in Spain, Jan–Sep, six products: ≈74,20 €/m³ a standard-size one,
@@ -85,7 +85,7 @@ export async function guardarAjustesCalc(v: unknown): Promise<AjustesCalc> {
   const o = (v && typeof v === "object" ? v : {}) as Partial<Record<keyof AjustesCalc, Record<string, unknown>>>;
   const cifra = (x: unknown, max: number, porDefecto: number) => (typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= max ? Math.round(x * 100) / 100 : porDefecto);
   const actual = await leerAjustesCalc();
-  const paises = Object.keys(AJUSTES_INICIALES.almacenamiento) as CodigoPais[];
+  const paises = Object.keys(AJUSTES_INICIALES.almacenamiento) as PaisAmazon[];
   const temporadas = (clave: "almacenamiento" | "almacenamientoGrande") =>
     Object.fromEntries(
       paises.map((p) => {
@@ -133,13 +133,13 @@ function producto(it: ItemCatalogoCompleto, marketplaceId: string): ProductoCalc
 }
 
 /** Products of the catalog by ASIN, EAN/UPC or words, in a country (up to 10). */
-export async function buscarProductos(pais: CodigoPais, texto: string): Promise<ProductoCalc[]> {
+export async function buscarProductos(pais: PaisAmazon, texto: string): Promise<ProductoCalc[]> {
   const id = MERCADOS_CALC[pais].id;
   return (await buscarCatalogo(texto, id)).map((it) => producto(it, id));
 }
 
 /** The featured offer of an ASIN in a country. */
-export async function ofertaDe(pais: CodigoPais, asin: string): Promise<OfertaCalc> {
+export async function ofertaDe(pais: PaisAmazon, asin: string): Promise<OfertaCalc> {
   const o = await ofertasCompetidor(asin, MERCADOS_CALC[pais].id);
   return { precio: o.precio, moneda: o.moneda ?? MERCADOS_CALC[pais].moneda, ofertas: o.ofertas, envioAmazon: o.destacadaFba };
 }

@@ -3,7 +3,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { limpiarEnv } from "@/lib/env";
 import type { MapaPalabras, MapaXray } from "@/lib/datos/h10Csv";
-import { esCodigoPais, esHerramienta, HERRAMIENTAS_H10, type CodigoPais, type HerramientaH10 } from "@/lib/datos/h10Tipos";
+import { esCodigoPais, esHerramienta, HERRAMIENTAS_H10, type CodigoPais, type HerramientaH10, type MonedaH10 } from "@/lib/datos/h10Tipos";
 
 /*
  * Claude reads Helium 10 files for the «Análisis H10» studies:
@@ -25,12 +25,12 @@ const conectar = () => {
 export type Pista = { codigoPais: CodigoPais | null; herramienta: HerramientaH10 | null; palabraClave?: string | null };
 
 const HERRAMIENTAS = HERRAMIENTAS_H10.map((h) => h.id);
-const PAISES = ["ES", "DE", "FR", "IT", "GB", "desconocido"];
+const PAISES = ["ES", "DE", "FR", "IT", "GB", "US", "desconocido"];
 // The API allows at most 16 nullable fields per schema: CSV column names use "" for «not there» instead of null.
 const columnaCsv = { type: "string", description: "Nombre exacto de la cabecera, o cadena vacía si no existe" };
 const numeroONulo = { type: ["number", "null"] };
 
-const COMUN = `Eres un experto en Helium 10 y Amazon. Identificas archivos de Helium 10 de un vendedor que estudia productos en Amazon Europa.
+const COMUN = `Eres un experto en Helium 10 y Amazon. Identificas archivos de Helium 10 de un vendedor que estudia productos en Amazon Europa y Estados Unidos.
 Herramientas:
 - xray: análisis de una búsqueda: tabla de productos con Price, Sales/ASIN Sales, Revenue/ASIN Revenue, Reviews, BSR; cabecera con Search Volume, Total Revenue, Average Price…
 - cerebro: palabras clave de uno o varios ASIN: Keyword Phrase, Search Volume, CPR, Title Density, Organic Rank y una columna de posición por ASIN.
@@ -46,7 +46,7 @@ Herramientas:
 - medidas: ficha técnica con las medidas y el peso de la caja del producto.
 - certificados: certificados de conformidad o ensayos (CE, EN 71, REACH…).
 - otro: cualquier otra cosa.
-País: por la moneda y el idioma (£ o amazon.co.uk → GB; € con alemán → DE, francés → FR, italiano → IT, español → ES). Si no se puede saber, «desconocido».
+País: por la moneda y el idioma (£ o amazon.co.uk → GB; $ o amazon.com → US; € con alemán → DE, francés → FR, italiano → IT, español → ES). Si no se puede saber, «desconocido».
 Si el usuario indica país o herramienta, úsalos.`;
 
 function pistaTexto(p: Pista, nombre: string): string {
@@ -96,7 +96,7 @@ const normalizar = (codigo: string, herramienta: string, pista: Pista) => ({
 export type CsvReconocido = {
   herramienta: HerramientaH10;
   codigoPais: CodigoPais | null;
-  moneda: "EUR" | "GBP";
+  moneda: MonedaH10;
   palabraClave: string;
   xray: MapaXray;
   palabras: MapaPalabras;
@@ -107,7 +107,7 @@ const ESQUEMA_CSV = {
   properties: {
     herramienta: { type: "string", enum: HERRAMIENTAS },
     codigoPais: { type: "string", enum: PAISES },
-    moneda: { type: "string", enum: ["EUR", "GBP"] },
+    moneda: { type: "string", enum: ["EUR", "GBP", "USD"] },
     palabraClave: { type: "string", description: "La búsqueda analizada si se deduce (p. ej. del nombre del archivo); si no, cadena vacía" },
     xray: {
       type: "object",
@@ -154,7 +154,7 @@ export async function reconocerCsv(nombre: string, filas: string[][], pista: Pis
 export type CapturaLeida = {
   herramienta: HerramientaH10;
   codigoPais: CodigoPais | null;
-  moneda: "EUR" | "GBP";
+  moneda: MonedaH10;
   palabraClave: string;
   cabecera: {
     busquedas: number | null;
@@ -177,7 +177,7 @@ const ESQUEMA_CAPTURA = {
   properties: {
     herramienta: { type: "string", enum: HERRAMIENTAS },
     codigoPais: { type: "string", enum: PAISES },
-    moneda: { type: "string", enum: ["EUR", "GBP"] },
+    moneda: { type: "string", enum: ["EUR", "GBP", "USD"] },
     palabraClave: { type: "string", description: "La búsqueda o el producto analizado; cadena vacía si no aparece" },
     cabecera: {
       type: "object",
@@ -437,7 +437,7 @@ Para cada nota por separado, junta los temas parciales que dicen lo mismo en un 
 
 export type CalculadoraLeida = {
   codigoPais: CodigoPais | null;
-  moneda: "EUR" | "GBP";
+  moneda: MonedaH10;
   asin: string;
   producto: string;
   precio: number;
@@ -453,7 +453,7 @@ const ESQUEMA_CALCULADORA = {
   type: "object",
   properties: {
     codigoPais: { type: "string", enum: PAISES, description: "La «Tienda de Amazon» elegida (DE, ES…)" },
-    moneda: { type: "string", enum: ["EUR", "GBP"] },
+    moneda: { type: "string", enum: ["EUR", "GBP", "USD"] },
     asin: { type: "string" },
     producto: { type: "string", description: "Título del producto, abreviado" },
     precio: { type: "number", description: "Precio del producto en la columna «Logística de Amazon»" },

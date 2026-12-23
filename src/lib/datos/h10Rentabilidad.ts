@@ -8,7 +8,7 @@ import { SUPUESTOS_INICIALES, type CodigoPais, type EstudioH10, type FichaAmazon
  * from the owner's own costs.
  */
 
-const IVA: Record<CodigoPais, number> = { ES: 21, DE: 19, FR: 20, IT: 22, GB: 20 };
+const IVA: Record<CodigoPais, number> = { ES: 21, DE: 19, FR: 20, IT: 22, GB: 20, US: 0 };
 /** Referral fee of most sports and toy categories. */
 const COMISION_HABITUAL = 0.15;
 /** Fallbacks when nothing better is known. */
@@ -116,8 +116,8 @@ function unidadesDelMercado(m: MercadoXray): number {
 
 export function rentabilidadPais(estudio: EstudioH10, m: MercadoXray, palabras: PalabrasMercado | undefined, supuestos?: SupuestosRentabilidad): RentabilidadPais {
   const s = supuestos ?? estudio.supuestos ?? SUPUESTOS_INICIALES;
-  // Pounds at the ECB rate of this country's Xray.
-  const aEur = (v: number, moneda: string) => v * cambioAEur({ moneda, eurPorGbp: m.eurPorGbp });
+  // Pounds and dollars at the ECB rate of this country's Xray.
+  const aEur = (v: number, moneda: string) => v * cambioAEur({ moneda, eurPorUnidad: moneda === m.moneda ? m.eurPorUnidad : undefined });
   const calc = estudio.calculadoras?.[m.codigoPais];
   const otra = Object.values(estudio.calculadoras ?? {}).find((c) => c && c.codigoPais !== m.codigoPais);
   const ref = calc ? null : referenciaAmazon(estudio, m, s);
@@ -159,6 +159,8 @@ export function rentabilidadPais(estudio: EstudioH10, m: MercadoXray, palabras: 
     ? { valor: aEur(calc.tarifaFba, calc.moneda), fuente: "Calculadora de Amazon" }
     : rf?.tarifaFba !== undefined && rf?.tarifaFba !== null
       ? { valor: aEur(rf.tarifaFba, rf.moneda), fuente: `Amazon (automático) · como el de ${nombreRef}, con stock en ese país` }
+      : m.codigoPais === "US" && fbaXray
+      ? { valor: aEur(fbaXray, m.moneda), fuente: "Mediana de los competidores (Xray)" }
       : otra
       ? { valor: aEur(otra.tarifaFba, otra.moneda), fuente: `Calculadora de ${otra.codigoPais} (estimado)` }
       : fbaXray
@@ -168,13 +170,13 @@ export function rentabilidadPais(estudio: EstudioH10, m: MercadoXray, palabras: 
   const m3Caja = cajaCompleta(s.miCaja) ? (s.miCaja.largo * s.miCaja.ancho * s.miCaja.alto) / 1_000_000 : null;
   const almacenamientoMes: Dato =
     m3Caja && !calc
-      ? { valor: m3Caja * (m.codigoPais === "GB" ? aEur(0.76 * 35.3147, "GBP") : 27.54), fuente: "Tabla oficial de Amazon con tu caja (ene–sep)" }
+      ? { valor: m3Caja * (m.codigoPais === "GB" ? aEur(0.76 * 35.3147, "GBP") : 27.54), fuente: m.codigoPais === "US" ? "Estimado con la tarifa europea y tu caja" : "Tabla oficial de Amazon con tu caja (ene–sep)" }
       : calc
     ? { valor: aEur(calc.almacenamientoMes, calc.moneda), fuente: "Calculadora de Amazon (ene–sep)" }
     : otra
       ? { valor: aEur(otra.almacenamientoMes, otra.moneda), fuente: `Calculadora de ${otra.codigoPais} (estimado)` }
       : { valor: ALMACENAMIENTO_POR_DEFECTO, fuente: "Estimado" };
-  const iva: Dato = calc?.iva ? { valor: calc.iva, fuente: "Calculadora de Amazon" } : { valor: IVA[m.codigoPais], fuente: "IVA del país" };
+  const iva: Dato = calc?.iva ? { valor: calc.iva, fuente: "Calculadora de Amazon" } : { valor: IVA[m.codigoPais], fuente: m.codigoPais === "US" ? "Sin IVA: el impuesto de venta va aparte del precio" : "IVA del país" };
   // Bid of the most searched keyword.
   const principal = palabras?.palabras.filter((p): p is typeof p & { pujaPpc: number } => (p.pujaPpc ?? 0) > 0).sort((a, b) => b.busquedas - a.busquedas)[0];
   const pujaPpc: Dato = principal ? { valor: aEur(principal.pujaPpc, m.moneda), fuente: `Puja de «${principal.texto}» (Cerebro)` } : { valor: PUJA_POR_DEFECTO, fuente: "Estimado" };

@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import { Bandera } from "@/components/Bandera";
 import { formatMoneda, formatNumero } from "@/lib/format";
-import { PAISES_H10, type CodigoPais } from "@/lib/datos/h10Tipos";
+import { PAISES_AMAZON, type PaisAmazon } from "@/lib/datos/h10Tipos";
 import type { AjustesCalc, OfertaCalc, ProductoCalc } from "@/lib/datos/calculadora";
 import type { TarifasDetalle } from "@/lib/amazon/apis";
 import { ConversorDivisas, type Cambios } from "./ConversorDivisas";
 
-const TIENDAS: Record<CodigoPais, { nombre: string; dominio: string; moneda: "EUR" | "GBP"; iva: number }> = {
+const TIENDAS: Record<PaisAmazon, { nombre: string; dominio: string; moneda: "EUR" | "GBP"; iva: number }> = {
   ES: { nombre: "España", dominio: "amazon.es", moneda: "EUR", iva: 21 },
   DE: { nombre: "Alemania", dominio: "amazon.de", moneda: "EUR", iva: 19 },
   FR: { nombre: "Francia", dominio: "amazon.fr", moneda: "EUR", iva: 20 },
@@ -79,11 +79,11 @@ function Linea({ etiqueta, valor, moneda, fuerte, sub, cambio }: { etiqueta: str
 /** The settings Amazon's fees API doesn't give: storage per m³ (each country and season) and the digital services %. */
 function Ajustes({ ajustes, onGuardado, onCerrar }: { ajustes: AjustesCalc; onGuardado: (a: AjustesCalc) => void; onCerrar: () => void }) {
   const textos = (clave: ClaveAlmacen) =>
-    Object.fromEntries(PAISES_H10.map((p) => [p, { baja: String(ajustes[clave][p].baja), alta: String(ajustes[clave][p].alta) }])) as Record<CodigoPais, { baja: string; alta: string }>;
+    Object.fromEntries(PAISES_AMAZON.map((p) => [p, { baja: String(ajustes[clave][p].baja), alta: String(ajustes[clave][p].alta) }])) as Record<PaisAmazon, { baja: string; alta: string }>;
   const [borrador, setBorrador] = useState(() => ({
     almacenamiento: textos("almacenamiento"),
     almacenamientoGrande: textos("almacenamientoGrande"),
-    serviciosDigitales: Object.fromEntries(PAISES_H10.map((p) => [p, String(ajustes.serviciosDigitales[p])])) as Record<CodigoPais, string>,
+    serviciosDigitales: Object.fromEntries(PAISES_AMAZON.map((p) => [p, String(ajustes.serviciosDigitales[p])])) as Record<PaisAmazon, string>,
   }));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,9 +91,9 @@ function Ajustes({ ajustes, onGuardado, onCerrar }: { ajustes: AjustesCalc; onGu
     setGuardando(true);
     setError(null);
     const cuerpo = {
-      almacenamiento: Object.fromEntries(PAISES_H10.map((p) => [p, { baja: num(borrador.almacenamiento[p].baja), alta: num(borrador.almacenamiento[p].alta) }])),
-      almacenamientoGrande: Object.fromEntries(PAISES_H10.map((p) => [p, { baja: num(borrador.almacenamientoGrande[p].baja), alta: num(borrador.almacenamientoGrande[p].alta) }])),
-      serviciosDigitales: Object.fromEntries(PAISES_H10.map((p) => [p, num(borrador.serviciosDigitales[p])])),
+      almacenamiento: Object.fromEntries(PAISES_AMAZON.map((p) => [p, { baja: num(borrador.almacenamiento[p].baja), alta: num(borrador.almacenamiento[p].alta) }])),
+      almacenamientoGrande: Object.fromEntries(PAISES_AMAZON.map((p) => [p, { baja: num(borrador.almacenamientoGrande[p].baja), alta: num(borrador.almacenamientoGrande[p].alta) }])),
+      serviciosDigitales: Object.fromEntries(PAISES_AMAZON.map((p) => [p, num(borrador.serviciosDigitales[p])])),
     };
     const r = await fetch("/api/calculadora/ajustes", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) }).catch(() => null);
     const d = (await r?.json().catch(() => null)) as { ajustes?: AjustesCalc; error?: string } | null;
@@ -128,7 +128,7 @@ function Ajustes({ ajustes, onGuardado, onCerrar }: { ajustes: AjustesCalc; onGu
             </tr>
           </thead>
           <tbody>
-            {PAISES_H10.map((p) => (
+            {PAISES_AMAZON.map((p) => (
               <tr key={p}>
                 <td className="py-1 pr-4 text-ink-200">
                   <span className="inline-flex items-center gap-1.5">
@@ -168,11 +168,11 @@ function Ajustes({ ajustes, onGuardado, onCerrar }: { ajustes: AjustesCalc; onGu
 
 /** Amazon's revenue calculator, rebuilt: a product of the catalog, its fees at a price, and what's left of each sale. */
 /** `cambios`: the ECB rates of the day, to show the UK store figures in euros too and for the currency converter. */
-export function VistaCalculadora({ ajustesIniciales, demo, paisInicial = "ES", cambios }: { ajustesIniciales: AjustesCalc; demo: boolean; paisInicial?: CodigoPais; cambios: Cambios }) {
+export function VistaCalculadora({ ajustesIniciales, demo, paisInicial = "ES", cambios }: { ajustesIniciales: AjustesCalc; demo: boolean; paisInicial?: PaisAmazon; cambios: Cambios }) {
   const eurPorGbp = cambios.GBP;
   const [ajustes, setAjustes] = useState(ajustesIniciales);
   const [verAjustes, setVerAjustes] = useState(false);
-  const [pais, setPais] = useState<CodigoPais>(PAISES_H10.includes(paisInicial) ? paisInicial : "ES");
+  const [pais, setPais] = useState<PaisAmazon>(PAISES_AMAZON.includes(paisInicial) ? paisInicial : "ES");
   const [q, setQ] = useState("");
   const [buscando, setBuscando] = useState(false);
   const [resultados, setResultados] = useState<ProductoCalc[] | null>(null);
@@ -191,7 +191,7 @@ export function VistaCalculadora({ ajustesIniciales, demo, paisInicial = "ES", c
   // Units sold in 30 days: the net profit is each unit's times these (as in Amazon's calculator).
   const [unidades, setUnidades] = useState("1");
   const unidadesNum = Math.max(0, num(unidades) ?? 0);
-  const [iva, setIva] = useState(() => String(TIENDAS[PAISES_H10.includes(paisInicial) ? paisInicial : "ES"].iva));
+  const [iva, setIva] = useState(() => String(TIENDAS[PAISES_AMAZON.includes(paisInicial) ? paisInicial : "ES"].iva));
   const [otros, setOtros] = useState("0");
   const [coste, setCoste] = useState("0");
 
@@ -224,7 +224,7 @@ export function VistaCalculadora({ ajustesIniciales, demo, paisInicial = "ES", c
     }
   };
 
-  const cambiarPais = (p: CodigoPais) => {
+  const cambiarPais = (p: PaisAmazon) => {
     setPais(p);
     setIva(String(TIENDAS[p].iva));
     setResultados(null);
@@ -306,7 +306,7 @@ export function VistaCalculadora({ ajustesIniciales, demo, paisInicial = "ES", c
           </button>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {PAISES_H10.map((p) => (
+          {PAISES_AMAZON.map((p) => (
             <button
               key={p}
               onClick={() => cambiarPais(p)}

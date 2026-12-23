@@ -102,7 +102,7 @@ export function DatosAmazon({ estudio, pares }: { estudio: EstudioH10; pares: { 
     if (!r?.ok) return setAviso(b?.error ?? "No se pudo guardar");
     if (accion === "agregar") {
       setNuevo("");
-      setAviso(`${asin.toUpperCase()} añadido: pulsa «Traer datos de Amazon» para leerlo en los 5 países.`);
+      setAviso(`${asin.toUpperCase()} añadido: pulsa «Traer datos de Amazon» para leerlo en los 5 países de Europa.`);
     }
     router.refresh();
   };
@@ -148,7 +148,7 @@ export function DatosAmazon({ estudio, pares }: { estudio: EstudioH10; pares: { 
               className="tabular h-8 w-40 rounded-lg border border-white/[0.08] bg-ink-950/60 px-2.5 text-sm text-ink-100 outline-none focus:border-accent-500/60"
             />
             <button type="submit" disabled={nuevo.trim().length !== 10} className="h-8 rounded-lg border border-white/[0.1] px-3 text-xs text-ink-200 hover:bg-white/[0.06] disabled:opacity-40">
-              Añadir en los 5 países
+              Añadir en los 5 países de Europa
             </button>
             {(estudio.asinsManuales ?? []).map((a) => (
               <span key={a} className="tabular inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-1 text-xs text-ink-200">

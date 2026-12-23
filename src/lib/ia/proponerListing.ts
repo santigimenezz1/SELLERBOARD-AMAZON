@@ -14,7 +14,7 @@ import type { CodigoPais, DestinoPalabra, ListingPropio } from "@/lib/datos/h10T
  */
 
 const MODELO = "claude-opus-5-5";
-const IDIOMA: Record<CodigoPais, string> = { ES: "español de España", DE: "alemán", FR: "francés", IT: "italiano", GB: "inglés británico" };
+const IDIOMA: Record<CodigoPais, string> = { ES: "español de España", DE: "alemán", FR: "francés", IT: "italiano", GB: "inglés británico", US: "inglés de Estados Unidos" };
 const DESTINO: Record<DestinoPalabra, string> = {
   principal: "PRINCIPAL (abre el título, tal cual)",
   titulo: "TÍTULO (debe ir en el título)",

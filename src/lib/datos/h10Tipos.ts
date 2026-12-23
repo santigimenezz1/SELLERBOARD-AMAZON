@@ -5,8 +5,20 @@
 
 // ---------- Xray: one keyword in one country ----------
 
-export type CodigoPais = "ES" | "DE" | "FR" | "IT" | "GB";
-export const PAISES_H10: CodigoPais[] = ["ES", "DE", "FR", "IT", "GB"];
+export type CodigoPais = "ES" | "DE" | "FR" | "IT" | "GB" | "US";
+export const PAISES_H10: CodigoPais[] = ["ES", "DE", "FR", "IT", "GB", "US"];
+/**
+ * The countries the app can ask Amazon about: its keys are for the European marketplaces. The United States works
+ * only with what's uploaded from Helium 10.
+ */
+export type PaisAmazon = Exclude<CodigoPais, "US">;
+export const PAISES_AMAZON: PaisAmazon[] = ["ES", "DE", "FR", "IT", "GB"];
+export const conAmazon = (v: unknown): v is PaisAmazon => typeof v === "string" && (PAISES_AMAZON as string[]).includes(v);
+export const SIN_AMAZON_USA = "La app no puede consultar Amazon Estados Unidos (su conexión es la de Europa): usa los archivos de Helium 10";
+export type MonedaH10 = "EUR" | "GBP" | "USD";
+export const simboloMoneda = (m: string) => (m === "GBP" ? "£" : m === "USD" ? "$" : "€");
+/** The currency of a file's amounts: dollars in the US and only there, else what was read from it. */
+export const monedaDelPais = (pais: CodigoPais, leida: MonedaH10): MonedaH10 => (pais === "US" ? "USD" : leida === "USD" ? (pais === "GB" ? "GBP" : "EUR") : leida);
 export const esCodigoPais = (v: unknown): v is CodigoPais => typeof v === "string" && (PAISES_H10 as string[]).includes(v);
 
 export type CompetidorXray = {
@@ -32,9 +44,9 @@ export type CompetidorXray = {
 
 export type MercadoXray = {
   codigoPais: CodigoPais;
-  moneda: "EUR" | "GBP";
-  /** Euros per pound at the ECB on the Xray's day (pound markets; set when the study is put together). */
-  eurPorGbp?: number;
+  moneda: MonedaH10;
+  /** Euros per pound or dollar at the ECB on the Xray's day (markets not in euros; set when the study is put together). */
+  eurPorUnidad?: number;
   palabraClave: string;
   fecha: string;
   /** Monthly searches of the keyword (null when the source doesn't give it, e.g. an Xray CSV). */
@@ -113,7 +125,7 @@ export type HistorialBusquedas = {
 /** What Amazon's revenue calculator shows for an ASIN with Logística de Amazon (amounts in the marketplace currency). */
 export type CalculadoraAmazon = {
   codigoPais: CodigoPais;
-  moneda: "EUR" | "GBP";
+  moneda: MonedaH10;
   asin: string;
   producto: string;
   precio: number;
@@ -158,7 +170,7 @@ export type Paquete = { largo: number; ancho: number; alto: number; peso: number
 export type FichaAmazon = {
   asin: string;
   codigoPais: CodigoPais;
-  moneda: "EUR" | "GBP";
+  moneda: MonedaH10;
   titulo: string | null;
   marca: string | null;
   paquete: Paquete | null;
@@ -420,7 +432,7 @@ export type BloqueInforme =
   /** Keywords for PPC: whether to bid on each and why (amounts in the marketplace currency). */
   | {
       tipo: "palabras";
-      moneda: "EUR" | "GBP";
+      moneda: MonedaH10;
       items: {
         texto: string;
         busquedas: number;
@@ -523,7 +535,7 @@ export type KitCompetidor = {
   /** Today's featured-offer price (null: no offer now) and the one in the Xray. */
   precio: number | null;
   precioXray: number | null;
-  moneda: "EUR" | "GBP";
+  moneda: MonedaH10;
   ventasMes: number | null;
   facturacion: number;
   resenas: number;

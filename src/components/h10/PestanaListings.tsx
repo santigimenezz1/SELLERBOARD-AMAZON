@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { conAmazon } from "@/lib/datos/h10Tipos";
 import type { CodigoPais, EstudioH10, PalabrasMercado } from "@/lib/datos/h10Tipos";
 import { cambioAEur, nombrePais } from "@/lib/datos/h10Analisis";
 import { auditarListing, claveCuantosListings, colorNota, lideresListings, listingDe, resumenListings, TOP_LISTINGS } from "@/lib/datos/h10Listings";
@@ -97,7 +98,8 @@ export function PestanaListings({ estudio, palabras, conExtension = true }: { es
         estudio={estudio}
         cuantos={cuantos}
         // Each country's own top (by revenue, without the ones taken out with ✕), whatever the view shows.
-        porPais={estudio.mercados.map((m) => ({
+        // Not the US: the extension only works on the European Amazons.
+        porPais={estudio.mercados.filter((m) => conAmazon(m.codigoPais)).map((m) => ({
           pais: m.codigoPais,
           items: [...m.competidores]
             .filter((c) => c.asin && !quitados.includes(`${m.codigoPais}|${c.asin}`))
@@ -156,7 +158,7 @@ export function PestanaListings({ estudio, palabras, conExtension = true }: { es
                 <div className="flex items-baseline justify-between gap-2 px-3 pt-2.5 pb-2 pr-10">
                   <span
                     className="tabular text-lg leading-none font-bold text-success"
-                    title={m.moneda === "GBP" ? `Al mes, pasado a euros (${formatMoneda(c.facturacion, m.moneda)})` : "Facturación al mes (Xray)"}
+                    title={m.moneda !== "EUR" ? `Al mes, pasado a euros (${formatMoneda(c.facturacion, m.moneda)})` : "Facturación al mes (Xray)"}
                   >
                     {formatNumero(eur)} €
                   </span>
@@ -315,7 +317,7 @@ export function PestanaListings({ estudio, palabras, conExtension = true }: { es
   );
 }
 
-const DOMINIO_AMAZON: Record<string, string> = { ES: "amazon.es", DE: "amazon.de", FR: "amazon.fr", IT: "amazon.it", GB: "amazon.co.uk" };
+const DOMINIO_AMAZON: Record<string, string> = { ES: "amazon.es", DE: "amazon.de", FR: "amazon.fr", IT: "amazon.it", GB: "amazon.co.uk", US: "amazon.com" };
 
 type ItemCarga = { pais: CodigoPais; asin: string; guardadas: number };
 

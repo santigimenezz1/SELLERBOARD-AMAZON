@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { simboloMoneda } from "@/lib/datos/h10Tipos";
 import type { BloqueInforme, InformeEstrategico as Informe, PruebaInforme } from "@/lib/datos/h10Tipos";
 import type { EstadoInforme, ModoAgente } from "@/lib/ia/agenteInforme";
 import type { ProblemaDatos } from "@/lib/datos/h10Calidad";
@@ -216,7 +217,7 @@ function Bloque({ b }: { b: BloqueInforme }) {
         </div>
       );
     case "palabras": {
-      const simbolo = b.moneda === "GBP" ? "£" : "€";
+      const simbolo = simboloMoneda(b.moneda);
       return (
         <div className="-mx-6 overflow-x-auto px-6 sm:mx-0 sm:px-0">
           <table className="tabular w-full min-w-[820px] text-sm">
@@ -434,7 +435,7 @@ export function InformeEstrategico({ estudioId, informe: actual, calidad = [], p
               <select value={paisPrueba} onChange={(e) => setPaisPrueba(e.target.value)} aria-label="País de la prueba" className="h-8 rounded-md border border-white/[0.12] bg-ink-950/60 px-2 text-xs text-ink-100">
                 {paises.map((p) => (
                   <option key={p} value={p}>
-                    {p === "GB" ? "Reino Unido" : p === "ES" ? "España" : p === "DE" ? "Alemania" : p === "FR" ? "Francia" : p === "IT" ? "Italia" : p}
+                    {p === "GB" ? "Reino Unido" : p === "ES" ? "España" : p === "DE" ? "Alemania" : p === "FR" ? "Francia" : p === "IT" ? "Italia" : p === "US" ? "Estados Unidos" : p}
                   </option>
                 ))}
               </select>

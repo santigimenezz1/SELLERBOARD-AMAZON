@@ -2,7 +2,7 @@ import "server-only";
 
 import { estudioParaAgente, traerCompetidorAmazon } from "@/lib/datos/estudiosH10";
 import { referenciaAmazon, rentabilidadPais, type RentabilidadPais } from "@/lib/datos/h10Rentabilidad";
-import { SUPUESTOS_INICIALES, type CodigoPais } from "@/lib/datos/h10Tipos";
+import { SUPUESTOS_INICIALES, type CodigoPais, conAmazon } from "@/lib/datos/h10Tipos";
 
 /*
  * The team's «hoja de números»: price, costs, Amazon's real FBA fees, profit per unit, break-even ACoS, lowest price
@@ -24,6 +24,7 @@ export async function asegurarTarifas(estudioId: string): Promise<{ pais: Codigo
   // ASINs Amazon already said aren't sold there: not asked again.
   const noSeVenden = new Set((estudio.amazon ?? []).filter((v) => v.ficha.error?.startsWith("No se vende")).map((v) => `${v.ficha.codigoPais}|${v.ficha.asin}`));
   for (const m of estudio.mercados) {
+    if (!conAmazon(m.codigoPais)) continue;
     if (estudio.calculadoras?.[m.codigoPais] || referenciaAmazon(estudio, m, s)) continue;
     const candidatos = [...m.competidores]
       .filter((c) => c.asin && !noSeVenden.has(`${m.codigoPais}|${c.asin}`))

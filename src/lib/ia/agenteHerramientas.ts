@@ -5,7 +5,7 @@ import { estudioParaAgente, mkDe, todasLasResenas, xraysSecundariasDe } from "@/
 import { fichasCatalogo } from "@/lib/amazon/apis";
 import { hojaNumeros } from "./hojaNumeros";
 import { analizarResenas, cambioAEur, marcasDelEstudio, nombrePais, rangosDePrecio, resumirEstudio } from "@/lib/datos/h10Analisis";
-import { esCodigoPais } from "@/lib/datos/h10Tipos";
+import { esCodigoPais, conAmazon, SIN_AMAZON_USA } from "@/lib/datos/h10Tipos";
 import { EQUIPO } from "@/lib/datos/h10Equipo";
 
 /*
@@ -36,7 +36,7 @@ export const HERRAMIENTAS: Anthropic.Tool[] = [
     input_schema: {
       type: "object",
       properties: {
-        pais: { type: "string", description: "ES, DE, FR, IT o GB" },
+        pais: { type: "string", description: "ES, DE, FR, IT, GB o US" },
         contiene: { type: "string", description: "Solo las palabras que contienen este texto (opcional)" },
         desde: { type: "integer", description: "Para recorrerlas todas por páginas: posición desde la que empezar (0 = la más buscada)" },
         limite: { type: "integer", description: "Cuántas devolver, las más buscadas primero (máx. 100, por defecto 40)" },
@@ -51,7 +51,7 @@ export const HERRAMIENTAS: Anthropic.Tool[] = [
     description: "Lo que dicen las reseñas de cada nota (1 a 5 estrellas): quejas y elogios con cuántas reseñas los mencionan. Ámbito «TODOS» o un país. Si no está analizado, usa también los temas de Helium 10 de cada competidor.",
     input_schema: {
       type: "object",
-      properties: { ambito: { type: "string", description: "TODOS, ES, DE, FR, IT o GB" } },
+      properties: { ambito: { type: "string", description: "TODOS, ES, DE, FR, IT, GB o US" } },
       required: ["ambito"],
       additionalProperties: false,
     },
@@ -361,7 +361,8 @@ const valores = (a: Record<string, ValorCatalogo[]> | undefined, clave: string) 
 async function leerListing(i: Record<string, unknown>) {
   const pais = texto(i.pais, 2).toUpperCase();
   const asin = texto(i.asin, 10).toUpperCase();
-  if (!esCodigoPais(pais)) return { error: "País no válido: ES, DE, FR, IT o GB" };
+  if (!esCodigoPais(pais)) return { error: "País no válido: ES, DE, FR, IT, GB o US" };
+  if (!conAmazon(pais)) return { error: SIN_AMAZON_USA };
   if (!/^[A-Z0-9]{10}$/.test(asin)) return { error: "ASIN no válido" };
   const it = (await fichasCatalogo([asin], mkDe(pais)))[0];
   if (!it) return { error: `${asin} no se vende en ${nombrePais(pais)}` };

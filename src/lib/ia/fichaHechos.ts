@@ -1,3 +1,4 @@
+import { simboloMoneda } from "@/lib/datos/h10Tipos";
 import type { EstudioH10, PalabrasMercado } from "@/lib/datos/h10Tipos";
 import { analizarResenas, cambioAEur, NOMBRES_BLOQUE, notaProducto, rangosDePrecio, resumirEstudio } from "@/lib/datos/h10Analisis";
 
@@ -45,7 +46,7 @@ export function fichaHechos(estudio: EstudioH10, palabras: Record<string, Palabr
       pais: m.codigoPais,
       palabraClave: m.palabraClave,
       moneda: m.moneda,
-      ...(m.moneda === "GBP" && { eurPorLibra: cambio }),
+      ...(m.moneda !== "EUR" && { eurPorUnidad: cambio }),
       fechaXray: m.fecha,
       mercadoMediaAnoEurMes: Math.round(a.baseEur),
       mercadoMesXrayEur: Math.round(a.facturacionEur),
@@ -74,12 +75,12 @@ export function fichaHechos(estudio: EstudioH10, palabras: Record<string, Palabr
 
   const lineas = paises.map((p) =>
     [
-      `${p.pais} «${p.palabraClave}» (Xray del ${p.fechaXray}${p.moneda === "GBP" ? `, en libras: 1 £ = ${dec(p.eurPorLibra ?? 0, 4)} €` : ""}): mercado ${entero(p.mercadoMediaAnoEurMes)} €/mes${p.temporada ? " de media en el año" : ""} (el mes del Xray, ${entero(p.mercadoMesXrayEur)} €)`,
+      `${p.pais} «${p.palabraClave}» (Xray del ${p.fechaXray}${p.moneda !== "EUR" ? `, en ${p.moneda === "GBP" ? "libras" : "dólares"}: 1 ${simboloMoneda(p.moneda)} = ${dec(p.eurPorUnidad ?? 0, 4)} €` : ""}): mercado ${entero(p.mercadoMediaAnoEurMes)} €/mes${p.temporada ? " de media en el año" : ""} (el mes del Xray, ${entero(p.mercadoMesXrayEur)} €)`,
       p.busquedasMes !== null ? `${entero(p.busquedasMes)} búsquedas/mes` : "búsquedas: sin dato",
       `${p.productosXray} productos`,
       `precio medio ${dec(p.precioMedioEur, 2)} €`,
       p.franjaConMasVentas ? `franja con más ventas ${p.franjaConMasVentas.desdeEur}–${p.franjaConMasVentas.hastaEur ?? "más"} € (${entero(p.franjaConMasVentas.facturacionEurMes)} €/mes, ${p.franjaConMasVentas.productos} productos)` : "",
-      p.lider ? `líder ${p.lider.marca} (${p.lider.asin ?? "sin ASIN"}): ${entero(p.lider.facturacionEurMes)} €/mes, ${p.lider.ventasMes ?? "?"} ventas/mes, ${entero(p.lider.resenas)} reseñas, ${dec(p.lider.precio, 2)} ${p.moneda === "GBP" ? "£" : "€"}` : "",
+      p.lider ? `líder ${p.lider.marca} (${p.lider.asin ?? "sin ASIN"}): ${entero(p.lider.facturacionEurMes)} €/mes, ${p.lider.ventasMes ?? "?"} ventas/mes, ${entero(p.lider.resenas)} reseñas, ${dec(p.lider.precio, 2)} ${simboloMoneda(p.moneda)}` : "",
       `los 3 primeros, ${dec(p.cuotaTop3Pct)} %`,
       p.marcaLider ? `marca con más cuota ${p.marcaLider.marca} (${dec(p.marcaLider.cuotaPct)} %)` : "",
       p.valoracionLideres !== null ? `líderes con ${dec(p.valoracionLideres, 2)} ★ y ${entero(p.resenasLideres)} reseñas de media` : "",

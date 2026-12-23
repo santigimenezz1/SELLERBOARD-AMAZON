@@ -5,7 +5,7 @@ import { permitirIA } from "@/lib/auth/limiteInvitado";
 import { analizarKitsCompetidores } from "@/lib/ia/kitsCompetidores";
 import { mensajeError } from "@/lib/ia/errores";
 import { volcarConsumo } from "@/lib/datos/consumo";
-import { esCodigoPais } from "@/lib/datos/h10Tipos";
+import { esCodigoPais, type CodigoPais } from "@/lib/datos/h10Tipos";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   const body = (await req.json().catch(() => ({}))) as { pares?: unknown };
   const pares = (Array.isArray(body.pares) ? body.pares : [])
     .map((p) => (p && typeof p === "object" ? (p as Record<string, unknown>) : {}))
-    .filter((p): p is { pais: "ES" | "DE" | "FR" | "IT" | "GB"; asin: string } => esCodigoPais(p.pais) && typeof p.asin === "string" && /^B\d[A-Z0-9]{8}$/.test(p.asin))
+    .filter((p): p is { pais: CodigoPais; asin: string } => esCodigoPais(p.pais) && typeof p.asin === "string" && /^B\d[A-Z0-9]{8}$/.test(p.asin))
     .slice(0, 100);
   if (!pares.length) return NextResponse.json({ error: "No hay listings que analizar" }, { status: 400 });
   const limite = await permitirIA(user, "analisis");

@@ -287,7 +287,7 @@ const ENTREGAR_ANALISIS: Anthropic.Tool = {
         type: "object",
         description: "Tus decisiones clave en cifras, las mismas que en el análisis. Solo las de tu parte: deja fuera las que no te tocan. El código las compara con las de los demás y con la ficha de hechos.",
         properties: {
-          paisPrincipal: { type: "string", description: "ES, DE, FR, IT o GB" },
+          paisPrincipal: { type: "string", description: "ES, DE, FR, IT, GB o US" },
           ordenPaises: { type: "array", items: { type: "string" }, description: "En qué orden entrar" },
           precioEur: { type: "number", description: "Precio de venta recomendado en el país principal, en euros" },
           ventasMesPrimerAno: { type: "number", description: "Ventas al mes realistas en el país principal el primer año" },

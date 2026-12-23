@@ -9,7 +9,10 @@ import { temporada, type Temporada } from "./h10Temporada";
 /** Euros per pound when the ECB rate of the Xray's day isn't known yet. */
 export const EUR_POR_GBP = 1.16;
 /** Euros per unit of a market's currency: the ECB rate of its Xray's day for pounds. */
-export const cambioAEur = (m: { moneda: string; eurPorGbp?: number }) => (m.moneda === "GBP" ? (m.eurPorGbp ?? EUR_POR_GBP) : 1);
+/** Euros per dollar when the ECB doesn't answer. */
+export const EUR_POR_USD = 0.86;
+export const cambioAEur = (m: { moneda: string; eurPorUnidad?: number }) =>
+  m.moneda === "GBP" ? (m.eurPorUnidad ?? EUR_POR_GBP) : m.moneda === "USD" ? (m.eurPorUnidad ?? EUR_POR_USD) : 1;
 const aEur = (v: number, m: MercadoXray) => v * cambioAEur(m);
 const redondear = (v: number, d = 0) => Math.round(v * 10 ** d) / 10 ** d;
 const acotar = (v: number) => Math.min(10, Math.max(1, v));
@@ -203,7 +206,7 @@ export function marcasDelEstudio(e: EstudioH10): MarcaEstudio[] {
   return [...marcas.values()].sort((a, b) => b.facturacionEur - a.facturacionEur);
 }
 
-const NOMBRE_PAIS: Record<string, string> = { ES: "España", DE: "Alemania", FR: "Francia", IT: "Italia", GB: "Reino Unido" };
+const NOMBRE_PAIS: Record<string, string> = { ES: "España", DE: "Alemania", FR: "Francia", IT: "Italia", GB: "Reino Unido", US: "Estados Unidos" };
 export const nombrePais = (codigo: string) => NOMBRE_PAIS[codigo] ?? codigo;
 const entero = (v: number) => Math.round(v).toLocaleString("es-ES", { useGrouping: "always" });
 const euros = (v: number) => `${entero(v)} €`;
